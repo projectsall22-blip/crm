@@ -106,7 +106,7 @@ export default function Policies() {
           <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
         ) : policies.length === 0 ? (
           <EmptyState icon={FileText} title="No policies found"
-            action={<button onClick={() => navigate('/policies/register')} className="btn-primary">Register Policy</button>} />
+            action={user?.role === 'manager' ? <button onClick={() => navigate('/policies/register')} className="btn-primary">Register Policy</button> : null} />
         ) : (
           <div className="overflow-x-auto">
             <table className="table-base">

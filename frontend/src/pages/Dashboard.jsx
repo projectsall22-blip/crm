@@ -701,8 +701,7 @@ export default function Dashboard() {
               <QuickActionCard label="Register Policy" desc="Issue a new policy from a lead"
                 icon={FileText}  iconBg="bg-indigo-100"  colorClass="text-indigo-600"
                 onClick={() => navigate('/policies/register')} />
-            )}
-            <QuickActionCard label="View Renewals"    desc="Upcoming policy renewals"
+            )}            <QuickActionCard label="View Renewals"    desc="Upcoming policy renewals"
               icon={RefreshCw}   iconBg="bg-teal-100"    colorClass="text-teal-600"
               onClick={() => navigate('/renewals')} />
             <QuickActionCard label="My Tasks"         desc="View & manage your tasks"
