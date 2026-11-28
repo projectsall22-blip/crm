@@ -280,12 +280,13 @@ export const submitPublicLead = asyncHandler(async (req, res) => {
     if (toList.length > 0) {
       try {
         const rows = Object.entries(questionnaire)
-          .map(([key, value]) => {
+          .map(([key, value], idx) => {
             if (!value) return null;
             const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
-            return `<tr>
-              <td style="padding:6px 14px;font-weight:600;color:#374151;background:#F9FAFB;border-bottom:1px solid #E5E7EB;width:40%;">${escHtml(label)}</td>
-              <td style="padding:6px 14px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(String(value))}</td>
+            const bg = idx % 2 === 0 ? '#F9FAFB' : '#EEF2FF';
+            return `<tr style="background:${bg};">
+              <td style="padding:9px 16px;font-weight:600;color:#374151;border-bottom:1px solid #E5E7EB;">${escHtml(label)}</td>
+              <td style="padding:9px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(String(value))}</td>
             </tr>`;
           })
           .filter(Boolean)
@@ -293,31 +294,84 @@ export const submitPublicLead = asyncHandler(async (req, res) => {
 
         const html = `
 <div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
-  <div style="max-width:640px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #E5E7EB;">
-    <div style="background:linear-gradient(135deg,#2E2A7E,#1E1B4B);padding:22px 28px;">
-      <p style="margin:0 0 2px;color:#A5B4FC;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;">Oracle RMS London North</p>
-      <h2 style="margin:0;color:#fff;font-size:18px;">New Lead — Questionnaire Details</h2>
-      <p style="margin:4px 0 0;color:#C7D2FE;font-size:13px;">
-        These details are for quotation purposes only and are <strong>not stored</strong> in the CRM.
-      </p>
-    </div>
-    <div style="padding:24px;">
-      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;">
-        <tr style="background:#EEF2FF;"><td style="padding:8px 14px;font-weight:700;color:#374151;width:40%;border-bottom:1px solid #E5E7EB;">Client Name</td><td style="padding:8px 14px;border-bottom:1px solid #E5E7EB;font-weight:600;">${escHtml(clientName)}</td></tr>
-        <tr style="background:#F9FAFB;"><td style="padding:8px 14px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Phone</td><td style="padding:8px 14px;border-bottom:1px solid #E5E7EB;">${escHtml(phone || '—')}</td></tr>
-        <tr style="background:#EEF2FF;"><td style="padding:8px 14px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Email</td><td style="padding:8px 14px;border-bottom:1px solid #E5E7EB;">${escHtml(email || '—')}</td></tr>
-        <tr style="background:#F9FAFB;"><td style="padding:8px 14px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Insurance Type</td><td style="padding:8px 14px;border-bottom:1px solid #E5E7EB;">${escHtml(insuranceType)}${subType ? ` — ${escHtml(subType)}` : ''}</td></tr>
-        <tr style="background:#EEF2FF;"><td style="padding:8px 14px;font-weight:700;color:#374151;">Assigned Producer</td><td style="padding:8px 14px;">${escHtml(producer.firstName)} ${escHtml(producer.lastName)}</td></tr>
+  <div style="max-width:640px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;box-shadow:0 4px 24px rgba(30,27,75,.10);">
+
+    <!-- Header -->
+    <div style="background:linear-gradient(135deg,#2E2A7E 0%,#4F46E5 60%,#7C3AED 100%);padding:28px 32px;">
+      <table style="width:100%;border-collapse:collapse;">
+        <tr>
+          <td>
+            <p style="margin:0 0 4px;color:#A5B4FC;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;">Oracle RMS · London North</p>
+            <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;letter-spacing:-.3px;">New Lead Intake</h1>
+            <p style="margin:6px 0 0;color:#C7D2FE;font-size:13px;">
+              Questionnaire submitted — <strong style="color:#fff;">not stored</strong> in CRM
+            </p>
+          </td>
+          <td style="text-align:right;vertical-align:top;">
+            <div style="display:inline-block;background:rgba(255,255,255,.15);border-radius:10px;padding:8px 14px;">
+              <p style="margin:0;color:#E0E7FF;font-size:11px;font-weight:600;">Lead ID</p>
+              <p style="margin:2px 0 0;color:#fff;font-size:14px;font-weight:800;font-family:monospace;">${lead.leadId}</p>
+            </div>
+          </td>
+        </tr>
       </table>
-      <h3 style="margin:0 0 10px;font-size:15px;color:#1E1B4B;font-weight:700;">Questionnaire Responses</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;">
-        ${rows || '<tr><td colspan="2" style="padding:12px;color:#9CA3AF;text-align:center;">No questionnaire data provided.</td></tr>'}
+    </div>
+
+    <!-- Client Summary -->
+    <div style="padding:24px 32px 0;">
+      <p style="margin:0 0 12px;font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.08em;">Client Details</p>
+      <table style="width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1px solid #E5E7EB;font-size:14px;">
+        <tr style="background:#EEF2FF;">
+          <td style="padding:10px 16px;font-weight:700;color:#374151;width:38%;border-bottom:1px solid #E5E7EB;">Client Name</td>
+          <td style="padding:10px 16px;color:#111827;font-weight:600;border-bottom:1px solid #E5E7EB;">${escHtml(clientName)}</td>
+        </tr>
+        <tr style="background:#F9FAFB;">
+          <td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Phone</td>
+          <td style="padding:10px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(phone || '—')}</td>
+        </tr>
+        <tr style="background:#EEF2FF;">
+          <td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Email</td>
+          <td style="padding:10px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(email || '—')}</td>
+        </tr>
+        <tr style="background:#F9FAFB;">
+          <td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Insurance Type</td>
+          <td style="padding:10px 16px;color:#111827;font-weight:600;border-bottom:1px solid #E5E7EB;">${escHtml(insuranceType)}${subType ? `<span style="color:#6366F1;margin-left:6px;font-size:13px;">— ${escHtml(subType)}</span>` : ''}</td>
+        </tr>
+        <tr style="background:#EEF2FF;">
+          <td style="padding:10px 16px;font-weight:700;color:#374151;">Assigned Producer</td>
+          <td style="padding:10px 16px;color:#111827;">${escHtml(producer.firstName)} ${escHtml(producer.lastName)}</td>
+        </tr>
       </table>
     </div>
-    <div style="padding:14px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF;">
-      Lead ID: <strong>${lead.leadId}</strong> &nbsp;·&nbsp;
-      Submitted: ${new Date().toLocaleString('en-CA')} &nbsp;·&nbsp;
-      Sent to: ${toList.map((e) => escHtml(e)).join(', ')}
+
+    <!-- Questionnaire -->
+    <div style="padding:20px 32px 0;">
+      <p style="margin:0 0 12px;font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.08em;">Questionnaire Responses</p>
+      <table style="width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1px solid #E5E7EB;font-size:13px;">
+        <thead>
+          <tr style="background:#1E1B4B;">
+            <th style="padding:9px 16px;text-align:left;color:#A5B4FC;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.08em;width:38%;">Field</th>
+            <th style="padding:9px 16px;text-align:left;color:#A5B4FC;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.08em;">Response</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows || '<tr><td colspan="2" style="padding:12px 16px;color:#9CA3AF;text-align:center;">No questionnaire data provided.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div style="padding:20px 32px;margin-top:20px;border-top:1px solid #E5E7EB;background:#F9FAFB;">
+      <table style="width:100%;border-collapse:collapse;">
+        <tr>
+          <td style="font-size:11px;color:#9CA3AF;">
+            <strong style="color:#6B7280;">Submitted:</strong> ${new Date().toLocaleString('en-CA')}
+          </td>
+          <td style="text-align:right;font-size:11px;color:#9CA3AF;">
+            Oracle RMS London North &nbsp;·&nbsp; Authorised use only
+          </td>
+        </tr>
+      </table>
     </div>
   </div>
 </div>`;

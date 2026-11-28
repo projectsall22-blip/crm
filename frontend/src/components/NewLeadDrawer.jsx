@@ -179,32 +179,16 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
 
       let res;
       if (loggedInUser) {
-        // Logged-in: use the standard authenticated leads endpoint
-        // Map drawer payload → createLead shape
-        const leadPayload = {
-          clientName:      payload.clientName,
-          email:           payload.email,
-          phone:           payload.phone,
-          insuranceType:   payload.insuranceType,
-          leadSource:      payload.leadSource,
-          notes:           payload.notes,
-          assignedProducer: payload.producerId || undefined,
-          // Producer role: backend auto-sets ownerProducerId to req.user._id
+        // Logged-in: route through public/lead/submit which handles both
+        // DB save AND the beautifully-formatted questionnaire email in one call.
+        // Producer ID: use pre-set form.producerId (producer) or logged-in user (producer role)
+        const submitPayload = {
+          ...payload,
+          producerId: form.producerId || loggedInUser._id,
         };
-        res = await api.post('/leads', leadPayload);
-        // For logged-in flow, questionnaire email is sent separately if needed
-        if (sendEmail && Object.keys(questionnaire).length > 0 && selectedRecipients.size > 0) {
-          const leadId = res.data.lead?._id;
-          if (leadId) {
-            await api.post(`/leads/${leadId}/send-email`, {
-              recipients:   [...selectedRecipients],
-              selectedFields: ['clientName','phone','email','insuranceType','leadSource','notes'],
-              subject: `Insurance Questionnaire — ${payload.insuranceType}${payload.subType ? ` (${payload.subType})` : ''}`,
-            }).catch(() => {}); // best-effort
-          }
-        }
+        res = await api.post('/public/lead/submit', submitPayload);
       } else {
-        // Public: use public endpoint
+        // Public (no login): same endpoint
         res = await api.post('/public/lead/submit', payload);
       }
 
