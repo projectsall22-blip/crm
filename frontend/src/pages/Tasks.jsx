@@ -40,11 +40,23 @@ export default function Tasks() {
   const handleCreate = async (e) => {
     e.preventDefault(); setSaving(true); setCreateError('');
     try {
-      await api.post('/tasks', { ...form, dueDate: form.dueDate || undefined });
+      await api.post('/tasks', {
+        ...form,
+        assignedTo: form.assignedTo || undefined,  // empty string → undefined
+        dueDate:    form.dueDate    || undefined,
+      });
       setShowCreate(false);
       setForm({ title:'',description:'',assignedTo:'',dueDate:'',priority:'Medium',status:'Pending',taskType:'Follow-up',notes:'' });
       fetchTasks();
-    } catch (err) { setCreateError(err.response?.data?.message || 'Failed to create task'); } finally { setSaving(false); }
+    } catch (err) {
+      const errData = err.response?.data;
+      // Show field-level errors if available, else generic message
+      if (errData?.errors?.length) {
+        setCreateError(errData.errors.map((e) => e.message).join(' · '));
+      } else {
+        setCreateError(errData?.message || 'Failed to create task');
+      }
+    } finally { setSaving(false); }
   };
 
   const handleComplete = async (task) => {

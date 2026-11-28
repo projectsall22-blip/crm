@@ -10,15 +10,15 @@ import logActivity from '../utils/activityLogger.js';
 export const createTaskValidation = [
   body('title').trim().notEmpty().withMessage('Title is required'),
   body('description').optional().isString(),
-  body('assignedTo').optional().isMongoId(),
-  body('dueDate').optional().isISO8601(),
+  body('assignedTo').optional({ checkFalsy: true }).isMongoId().withMessage('Invalid assignee'),
+  body('dueDate').optional({ checkFalsy: true }).isISO8601().withMessage('Invalid due date'),
   body('priority').optional().isIn(TASK_PRIORITIES),
   body('status').optional().isIn(TASK_STATUSES),
   body('taskType').optional().isString(),
   body('notes').optional().isString(),
-  body('clientId').optional().isMongoId(),
-  body('leadId').optional().isMongoId(),
-  body('policyId').optional().isMongoId(),
+  body('clientId').optional({ checkFalsy: true }).isMongoId(),
+  body('leadId').optional({ checkFalsy: true }).isMongoId(),
+  body('policyId').optional({ checkFalsy: true }).isMongoId(),
 ];
 
 function taskScopeFilter(req) {
