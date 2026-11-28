@@ -1,10 +1,29 @@
 import { body, param } from 'express-validator';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import sharp from 'sharp';
 import User from '../models/User.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { badRequest, notFoundErr, forbidden } from '../utils/errors.js';
 import validate from '../middleware/validate.js';
 import { paginateResults } from '../utils/pagination.js';
 import logActivity from '../utils/activityLogger.js';
+import { config } from '../config/env.js';
+
+// ── Avatar multer ───────────────────────────────────────────────
+const avatarDir = path.resolve(config.upload.dir, 'avatars');
+if (!fs.existsSync(avatarDir)) fs.mkdirSync(avatarDir, { recursive: true });
+
+export const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+  fileFilter: (req, file, cb) => {
+    const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
+    if (allowed.includes(path.extname(file.originalname).toLowerCase())) cb(null, true);
+    else cb(new Error('Only JPG, PNG, or WebP images are allowed for avatars.'));
+  },
+});
 
 export const createUserValidation = [
   body('firstName').trim().notEmpty().withMessage('First name is required'),
@@ -164,4 +183,95 @@ export const deleteUser = asyncHandler(async (req, res) => {
 // GET /users/roles/list — return available roles
 export const listRoles = asyncHandler(async (req, res) => {
   res.json({ roles: ['admin', 'manager', 'producer'] });
+});
+
+// ── POST /users/me/avatar ─────────────────────────────────────
+export const updateAvatar = asyncHandler(async (req, res) => {
+  if (!req.file) throw badRequest('No image file provided.');
+
+  const user = await User.findById(req.user._id);
+  if (!user) throw notFoundErr('User not found');
+
+  // Delete old avatar if exists
+  if (user.avatarUrl) {
+    const oldPath = path.resolve(config.upload.dir, user.avatarUrl.replace(/^\/api\/v1\/users\/avatar\//, ''));
+    const oldFull = path.resolve(avatarDir, path.basename(user.avatarUrl));
+    if (fs.existsSync(oldFull)) fs.unlinkSync(oldFull);
+  }
+
+  // Resize & save as webp — 256x256 square
+  const filename = `avatar_${user._id}_${Date.now()}.webp`;
+  const dest     = path.join(avatarDir, filename);
+
+  await sharp(req.file.buffer)
+    .resize(256, 256, { fit: 'cover', position: 'centre' })
+    .webp({ quality: 85 })
+    .toFile(dest);
+
+  user.avatarUrl = `/api/v1/users/avatar/${filename}`;
+  await user.save();
+
+  res.json({ avatarUrl: user.avatarUrl, message: 'Avatar updated' });
+});
+
+// ── GET /users/avatar/:filename ───────────────────────────────
+export const serveAvatar = asyncHandler(async (req, res) => {
+  const filename = path.basename(req.params.filename); // prevent traversal
+  const fullPath = path.join(avatarDir, filename);
+  if (!fs.existsSync(fullPath)) throw notFoundErr('Avatar not found');
+  res.setHeader('Content-Type', 'image/webp');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(fullPath);
+});
+
+// ── PUT /users/me/profile ─────────────────────────────────────
+export const updateMyProfile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id);
+  if (!user) throw notFoundErr('User not found');
+
+  const { firstName, lastName, phone, country } = req.body;
+  if (firstName !== undefined) user.firstName = firstName.trim();
+  if (lastName  !== undefined) user.lastName  = lastName.trim();
+  if (phone     !== undefined) user.phone     = phone;
+  if (country   !== undefined) user.country   = country;
+
+  await user.save();
+
+  await logActivity({
+    type: 'update',
+    description: `${user.firstName} ${user.lastName} updated their profile`,
+    entityType: 'user',
+    entityId: user._id,
+    performedBy: user._id,
+  });
+
+  res.json({ user: user.toSafeObject(), message: 'Profile updated' });
+});
+
+// ── POST /users/me/change-password ───────────────────────────
+export const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  if (!currentPassword || !newPassword) throw badRequest('Both current and new password are required.');
+  if (newPassword.length < 6) throw badRequest('New password must be at least 6 characters.');
+
+  const user = await User.findById(req.user._id).select('+password');
+  if (!user) throw notFoundErr('User not found');
+
+  const isMatch = await user.comparePassword(currentPassword);
+  if (!isMatch) throw badRequest('Current password is incorrect.');
+  if (currentPassword === newPassword) throw badRequest('New password must be different from current password.');
+
+  user.password = newPassword; // pre-save hook hashes it
+  user.refreshTokenHash = null; // invalidate all other sessions
+  await user.save();
+
+  await logActivity({
+    type: 'update',
+    description: `${user.firstName} ${user.lastName} changed their password`,
+    entityType: 'user',
+    entityId: user._id,
+    performedBy: user._id,
+  });
+
+  res.json({ message: 'Password changed successfully. Please log in again on other devices.' });
 });

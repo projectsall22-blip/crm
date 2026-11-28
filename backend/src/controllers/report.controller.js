@@ -7,7 +7,7 @@ import EmailLog from '../models/EmailLog.js';
 import Activity from '../models/Activity.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
-// GET /reports/overview
+// Fix: add commissions aggregation to overview response
 export const getOverview = asyncHandler(async (req, res) => {
   const isProducer = req.user.role === 'producer';
   const uid = req.user._id;
@@ -16,66 +16,50 @@ export const getOverview = asyncHandler(async (req, res) => {
   const leadFilter   = isProducer ? { $or: [{ ownerProducerId: uid }, { assignedProducer: uid }] } : {};
   const policyFilter = isProducer ? { producerId: uid } : {};
 
-  const totalClients   = await Client.countDocuments({ ...clientFilter, isActive: { $ne: false } });
-  const totalLeads     = await Lead.countDocuments(leadFilter);
-  const wonLeads       = await Lead.countDocuments({ ...leadFilter, leadStatus: 'Won' });
-  const lostLeads      = await Lead.countDocuments({ ...leadFilter, leadStatus: 'Lost' });
-  const newLeads       = await Lead.countDocuments({ ...leadFilter, leadStatus: 'New' });
-  const inProgressLeads= await Lead.countDocuments({ ...leadFilter, leadStatus: 'In Progress' });
+  const [
+    totalClients, totalLeads, wonLeads, lostLeads, newLeads, inProgressLeads,
+    totalProducers, activePolicies, pendingIssuance, cancelledPolicies,
+    expiredPolicies, expiringSoon,
+  ] = await Promise.all([
+    Client.countDocuments({ ...clientFilter, isActive: { $ne: false } }),
+    Lead.countDocuments(leadFilter),
+    Lead.countDocuments({ ...leadFilter, leadStatus: 'Won' }),
+    Lead.countDocuments({ ...leadFilter, leadStatus: 'Lost' }),
+    Lead.countDocuments({ ...leadFilter, leadStatus: 'New' }),
+    Lead.countDocuments({ ...leadFilter, leadStatus: 'In Progress' }),
+    isProducer ? Promise.resolve(1) : User.countDocuments({ role: 'producer', isActive: true }),
+    Policy.countDocuments({ ...policyFilter, policyStatus: 'Active' }),
+    Policy.countDocuments({ ...policyFilter, policyStatus: 'Policy Issuance Pending' }),
+    Policy.countDocuments({ ...policyFilter, policyStatus: 'Cancelled' }),
+    Policy.countDocuments({ ...policyFilter, policyStatus: 'Expired' }),
+    Policy.countDocuments({ ...policyFilter, policyStatus: 'Expiring Soon' }),
+  ]);
+
   const conversionRate = wonLeads + lostLeads > 0
     ? ((wonLeads / (wonLeads + lostLeads)) * 100).toFixed(1)
     : '0';
 
-  const totalProducers = isProducer ? 1 : await User.countDocuments({ role: 'producer', isActive: true });
-
-  const activePolicies   = await Policy.countDocuments({ ...policyFilter, policyStatus: 'Active' });
-  const pendingIssuance  = await Policy.countDocuments({ ...policyFilter, policyStatus: 'Policy Issuance Pending' });
-  const cancelledPolicies= await Policy.countDocuments({ ...policyFilter, policyStatus: 'Cancelled' });
-  const expiredPolicies  = await Policy.countDocuments({ ...policyFilter, policyStatus: 'Expired' });
-  const expiringSoon     = await Policy.countDocuments({ ...policyFilter, policyStatus: 'Expiring Soon' });
-
   const now = new Date();
   const ninetyDaysLater = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-  const upcomingRenewals = await Policy.countDocuments({
-    ...policyFilter,
-    expiryDate:   { $gte: now, $lte: ninetyDaysLater },
-    policyStatus: { $in: ['Active', 'Expiring Soon'] },
-  });
 
-  // Email stats
+  const [upcomingRenewals, emailCountDocs, premiumAgg, commissionAgg, recentActivities, leadStatusDist, policyStatusDist, monthlyLeads] = await Promise.all([
+    Policy.countDocuments({ ...policyFilter, expiryDate: { $gte: now, $lte: ninetyDaysLater }, policyStatus: { $in: ['Active', 'Expiring Soon'] } }),
+    Promise.all(['Pending','Sent','Failed','Retrying'].map((s) => EmailLog.countDocuments({ status: s }).then((c) => ({ s, c })))),
+    Policy.aggregate([{ $match: policyFilter }, { $group: { _id: null, total: { $sum: '$totalPremium' } } }]),
+    Policy.aggregate([{ $match: policyFilter }, { $group: { _id: null, total: { $sum: '$commissionAmount' } } }]),
+    Activity.find(isProducer ? { performedBy: uid } : {}).sort({ createdAt: -1 }).limit(10).populate('performedBy', 'firstName lastName'),
+    Lead.aggregate([{ $match: leadFilter }, { $group: { _id: '$leadStatus', count: { $sum: 1 } } }]),
+    Policy.aggregate([{ $match: policyFilter }, { $group: { _id: '$policyStatus', count: { $sum: 1 } } }]),
+    Lead.aggregate([
+      { $match: { ...leadFilter, createdAt: { $gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) } } },
+      { $group: { _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } }, count: { $sum: 1 } } },
+      { $sort: { '_id.year': 1, '_id.month': 1 } },
+    ]),
+  ]);
+
   const emailStats = {};
-  for (const s of ['Pending', 'Sent', 'Failed', 'Retrying']) {
-    emailStats[s] = await EmailLog.countDocuments({ status: s });
-  }
-  const totalEmails = Object.values(emailStats).reduce((s, v) => s + v, 0);
-
-  const activityFilter = isProducer ? { performedBy: uid } : {};
-  const recentActivities = await Activity.find(activityFilter)
-    .sort({ createdAt: -1 })
-    .limit(10)
-    .populate('performedBy', 'firstName lastName');
-
-  const leadStatusDist = await Lead.aggregate([
-    { $match: leadFilter },
-    { $group: { _id: '$leadStatus', count: { $sum: 1 } } },
-  ]);
-
-  const policyStatusDist = await Policy.aggregate([
-    { $match: policyFilter },
-    { $group: { _id: '$policyStatus', count: { $sum: 1 } } },
-  ]);
-
-  const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-  const monthlyLeads = await Lead.aggregate([
-    { $match: { ...leadFilter, createdAt: { $gte: sixMonthsAgo } } },
-    {
-      $group: {
-        _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { '_id.year': 1, '_id.month': 1 } },
-  ]);
+  emailCountDocs.forEach(({ s, c }) => { emailStats[s] = c; });
+  const totalEmails = Object.values(emailStats).reduce((a, b) => a + b, 0);
 
   res.json({
     clients:  { total: totalClients },
@@ -89,8 +73,11 @@ export const getOverview = asyncHandler(async (req, res) => {
       active: activePolicies, pendingIssuance,
       cancelled: cancelledPolicies, expired: expiredPolicies,
       expiringSoon, upcomingRenewals,
+      overduePayments: 0, // placeholder — add payment model when needed
+      totalPremium: premiumAgg[0]?.total || 0,
       statusDistribution: policyStatusDist,
     },
+    commissions: { total: commissionAgg[0]?.total || 0 },
     email: {
       stats: emailStats, total: totalEmails,
       deliveryRate: totalEmails > 0 ? ((emailStats.Sent / totalEmails) * 100).toFixed(1) : 0,

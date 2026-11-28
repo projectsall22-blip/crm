@@ -11,6 +11,18 @@ function required(key, fallback = undefined) {
   return val;
 }
 
+function requiredInProd(key, fallback = undefined) {
+  const val = process.env[key] ?? fallback;
+  if (process.env.NODE_ENV === 'production' && (!val || val === fallback)) {
+    throw new Error(`[config] FATAL: Required env var "${key}" is missing or uses insecure default in production. Set it before starting the server.`);
+  }
+  if (val === undefined) {
+    // eslint-disable-next-line no-console
+    console.warn(`[config] Missing env var "${key}". Using fallback.`);
+  }
+  return val;
+}
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '5000', 10),
@@ -19,9 +31,9 @@ export const config = {
   mongodbUri: required('MONGODB_URI', 'mongodb://127.0.0.1:27017/crm'),
 
   jwt: {
-    secret: required('JWT_SECRET', 'dev_jwt_secret_change_me'),
+    secret: requiredInProd('JWT_SECRET', 'dev_jwt_secret_change_me'),
     expiresIn: process.env.JWT_EXPIRES_IN || '15m',
-    refreshSecret: required('JWT_REFRESH_SECRET', 'dev_jwt_refresh_secret_change_me'),
+    refreshSecret: requiredInProd('JWT_REFRESH_SECRET', 'dev_jwt_refresh_secret_change_me'),
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
 

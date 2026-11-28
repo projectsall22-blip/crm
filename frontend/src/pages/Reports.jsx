@@ -28,7 +28,7 @@ export default function Reports() {
   if (loading) return <div className="flex justify-center py-16"><Spinner className="w-8 h-8" /></div>;
   if (!overview) return null;
 
-  const { leads, policies, commissions, clients } = overview;
+  const { leads, policies, commissions = { total: 0 }, clients } = overview;
 
   const producerBarData = producerReports.map((r) => ({
     name: `${r.producer.firstName} ${r.producer.lastName}`,
@@ -59,7 +59,7 @@ export default function Reports() {
               ['Active Policies', policies.active, 'text-indigo-700'],
               ['Pending Issuance', policies.pendingIssuance, 'text-amber-700'],
               ['Upcoming Renewals', policies.upcomingRenewals, 'text-blue-700'],
-              ['Overdue Payments', policies.overduePayments, 'text-red-700'],
+              ['Overdue Payments', policies.overduePayments ?? '—', 'text-red-700'],
             ].map(([l,v,c]) => (
               <div key={l} className="card card-body">
                 <p className="text-xs text-slate-500">{l}</p>

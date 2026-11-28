@@ -47,8 +47,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(morgan(isProd ? 'combined' : 'dev'));
 
-// --- Static file serving for uploaded documents ---
-app.use('/uploads', express.static(path.resolve(__dirname, '..', config.upload.dir)));
+// --- Static file serving removed — all file access goes through authenticated /documents/:id/download ---
 
 // --- Audit request logging ---
 app.use(requestLogger);

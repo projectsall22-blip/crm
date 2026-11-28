@@ -15,92 +15,58 @@ export const getNotifications = asyncHandler(async (req, res) => {
   const uid        = req.user._id;
 
   const now            = new Date();
-  const last24h        = new Date(now - 24 * 60 * 60 * 1000);
   const last48h        = new Date(now - 48 * 60 * 60 * 1000);
   const thirtyDaysOut  = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const fourteenDaysOut= new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
 
-  const leadFilter   = isProducer
-    ? { $or: [{ ownerProducerId: uid }, { assignedProducer: uid }] }
-    : {};
+  const leadFilter   = isProducer ? { $or: [{ ownerProducerId: uid }, { assignedProducer: uid }] } : {};
   const policyFilter = isProducer ? { producerId: uid } : {};
 
-  // ── 1. New leads (last 48h) ──────────────────────────────────
-  const newLeads = await Lead.find({
-    ...leadFilter,
-    createdAt: { $gte: last48h },
-  })
-    .sort({ createdAt: -1 })
-    .limit(10)
-    .populate('createdBy', 'firstName lastName')
-    .select('leadId clientName insuranceType leadStatus createdAt createdBy');
+  // All 7 queries in parallel — one round-trip cluster instead of sequential
+  const [
+    newLeads,
+    wonLeads,
+    issuedPolicies,
+    upcomingRenewals,
+    overdueTasks,
+    expiringPolicies,
+    pendingIssuance,
+  ] = await Promise.all([
+    Lead.find({ ...leadFilter, createdAt: { $gte: last48h } })
+      .sort({ createdAt: -1 }).limit(10)
+      .populate('createdBy', 'firstName lastName')
+      .select('leadId clientName insuranceType leadStatus createdAt createdBy'),
 
-  // ── 2. Lead Won → Client conversion (last 48h) ───────────────
-  const wonLeads = await Lead.find({
-    ...leadFilter,
-    leadStatus: 'Won',
-    wonAt: { $gte: last48h },
-  })
-    .sort({ wonAt: -1 })
-    .limit(10)
-    .populate('assignedProducer', 'firstName lastName')
-    .select('leadId clientName insuranceType wonAt assignedProducer clientId');
+    Lead.find({ ...leadFilter, leadStatus: 'Won', wonAt: { $gte: last48h } })
+      .sort({ wonAt: -1 }).limit(10)
+      .populate('assignedProducer', 'firstName lastName')
+      .select('leadId clientName insuranceType wonAt assignedProducer clientId'),
 
-  // ── 3. Policies issued / activated (last 48h) ────────────────
-  const issuedPolicies = await Policy.find({
-    ...policyFilter,
-    policyStatus: 'Active',
-    issuedAt: { $gte: last48h },
-  })
-    .sort({ issuedAt: -1 })
-    .limit(10)
-    .populate('clientId', 'firstName lastName')
-    .populate('producerId', 'firstName lastName')
-    .select('policyId policyNumber insuranceCategory totalPremium currency issuedAt clientId producerId');
+    Policy.find({ ...policyFilter, policyStatus: 'Active', issuedAt: { $gte: last48h } })
+      .sort({ issuedAt: -1 }).limit(10)
+      .populate('clientId', 'firstName lastName')
+      .select('policyId policyNumber insuranceCategory totalPremium currency issuedAt clientId'),
 
-  // ── 4. Renewals due in 30 days (Pending status) ───────────────
-  const upcomingRenewals = await Renewal.find({
-    ...(isProducer ? { producerId: uid } : {}),
-    status: 'Pending',
-    expiryDate: { $gte: now, $lte: thirtyDaysOut },
-  })
-    .sort({ expiryDate: 1 })
-    .limit(15)
-    .populate('clientId', 'firstName lastName')
-    .populate('originalPolicyId', 'policyNumber policyId insuranceCategory')
-    .select('renewalNumber expiryDate status clientId originalPolicyId');
+    Renewal.find({ ...(isProducer ? { producerId: uid } : {}), status: 'Pending', expiryDate: { $gte: now, $lte: thirtyDaysOut } })
+      .sort({ expiryDate: 1 }).limit(15)
+      .populate('clientId', 'firstName lastName')
+      .populate('originalPolicyId', 'policyNumber policyId insuranceCategory')
+      .select('renewalNumber expiryDate status clientId originalPolicyId'),
 
-  // ── 5. Overdue tasks ─────────────────────────────────────────
-  const overdueTasks = await Task.find({
-    ...(isProducer ? { assignedTo: uid } : {}),
-    status: { $in: ['Pending', 'In Progress'] },
-    dueDate: { $lt: now },
-  })
-    .sort({ dueDate: 1 })
-    .limit(10)
-    .populate('assignedTo', 'firstName lastName')
-    .select('title dueDate priority status assignedTo taskType');
+    Task.find({ ...(isProducer ? { assignedTo: uid } : {}), status: { $in: ['Pending', 'In Progress'] }, dueDate: { $lt: now } })
+      .sort({ dueDate: 1 }).limit(10)
+      .select('title dueDate priority status taskType'),
 
-  // ── 6. Expiring policies (next 14 days) ──────────────────────
-  const fourteenDaysOut = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-  const expiringPolicies = await Policy.find({
-    ...policyFilter,
-    policyStatus: { $in: ['Active', 'Expiring Soon'] },
-    expiryDate: { $gte: now, $lte: fourteenDaysOut },
-  })
-    .sort({ expiryDate: 1 })
-    .limit(10)
-    .populate('clientId', 'firstName lastName')
-    .select('policyId policyNumber insuranceCategory expiryDate clientId');
+    Policy.find({ ...policyFilter, policyStatus: { $in: ['Active', 'Expiring Soon'] }, expiryDate: { $gte: now, $lte: fourteenDaysOut } })
+      .sort({ expiryDate: 1 }).limit(10)
+      .populate('clientId', 'firstName lastName')
+      .select('policyId policyNumber insuranceCategory expiryDate clientId'),
 
-  // ── 7. Pending issuance policies (waiting for action) ────────
-  const pendingIssuance = await Policy.find({
-    ...policyFilter,
-    policyStatus: 'Policy Issuance Pending',
-  })
-    .sort({ createdAt: -1 })
-    .limit(10)
-    .populate('clientId', 'firstName lastName')
-    .select('policyId policyNumber insuranceCategory createdAt clientId');
+    Policy.find({ ...policyFilter, policyStatus: 'Policy Issuance Pending' })
+      .sort({ createdAt: -1 }).limit(10)
+      .populate('clientId', 'firstName lastName')
+      .select('policyId policyNumber insuranceCategory createdAt clientId'),
+  ]);
 
   // ── Build notification items ──────────────────────────────────
   const notifications = [];

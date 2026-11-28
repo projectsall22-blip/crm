@@ -1,5 +1,6 @@
 import AuditLog from '../models/AuditLog.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { notFoundErr } from '../utils/errors.js';
 import { paginateResults } from '../utils/pagination.js';
 
 // GET /audit-logs — admin & manager only

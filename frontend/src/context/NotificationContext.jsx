@@ -4,7 +4,8 @@ import { useAuth } from './AuthContext.jsx';
 
 const NotificationContext = createContext(null);
 
-const POLL_INTERVAL_MS = 60_000; // poll every 60 seconds
+const POLL_INTERVAL_MS  = 60_000;
+const MAX_STORED_IDS    = 500; // prune localStorage beyond this
 
 export function NotificationProvider({ children }) {
   const { isAuthenticated } = useAuth();
@@ -13,12 +14,29 @@ export function NotificationProvider({ children }) {
   const [summary, setSummary]             = useState({});
   const [loading, setLoading]             = useState(false);
   const [panelOpen, setPanelOpen]         = useState(false);
-  // Track which ids have been "read" locally (backend is stateless for reads)
-  const [readIds, setReadIds]             = useState(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('crm_notif_read') || '[]')); }
-    catch { return new Set(); }
+
+  // Read state stored locally — prune if too large
+  const [readIds, setReadIds] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('crm_notif_read') || '[]');
+      // Keep only the most recent MAX_STORED_IDS entries
+      const pruned = stored.slice(-MAX_STORED_IDS);
+      return new Set(pruned);
+    } catch { return new Set(); }
   });
+
   const intervalRef = useRef(null);
+
+  const saveReadIds = useCallback((ids) => {
+    const arr = [...ids].slice(-MAX_STORED_IDS); // prune on every save
+    try { localStorage.setItem('crm_notif_read', JSON.stringify(arr)); } catch {}
+  }, []);
+
+  const applyReadState = useCallback((items, currentReadIds) => {
+    const withRead = items.map((n) => ({ ...n, read: currentReadIds.has(n.id) }));
+    const count    = withRead.filter((n) => !n.read).length;
+    return { withRead, count };
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -26,26 +44,25 @@ export function NotificationProvider({ children }) {
     try {
       const res = await api.get('/notifications');
       const { notifications: items = [], summary: sum = {} } = res.data;
-
-      // Apply local read state
-      const withRead = items.map((n) => ({ ...n, read: readIds.has(n.id) }));
-      setNotifications(withRead);
-      setSummary(sum);
-      setUnreadCount(withRead.filter((n) => !n.read).length);
+      setReadIds((currentIds) => {
+        const { withRead, count } = applyReadState(items, currentIds);
+        setNotifications(withRead);
+        setSummary(sum);
+        setUnreadCount(count);
+        return currentIds; // readIds unchanged
+      });
     } catch (err) {
-      // Silently fail — don't disrupt the app for notification errors
       console.warn('[notifications] fetch failed:', err?.response?.status);
     } finally {
       setLoading(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [isAuthenticated, applyReadState]);
 
-  // Start polling when authenticated
   useEffect(() => {
     if (!isAuthenticated) {
       setNotifications([]);
       setUnreadCount(0);
+      clearInterval(intervalRef.current);
       return;
     }
     fetchNotifications();
@@ -53,42 +70,33 @@ export function NotificationProvider({ children }) {
     return () => clearInterval(intervalRef.current);
   }, [isAuthenticated, fetchNotifications]);
 
-  // Re-apply readIds whenever they change (after mark-as-read)
-  useEffect(() => {
-    setNotifications((prev) =>
-      prev.map((n) => ({ ...n, read: readIds.has(n.id) }))
-    );
-    setUnreadCount((prev) => {
-      // recalculate from current notifications
-      return notifications.filter((n) => !readIds.has(n.id)).length;
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readIds]);
-
   const markAsRead = useCallback((id) => {
     setReadIds((prev) => {
       const next = new Set(prev);
       next.add(id);
-      localStorage.setItem('crm_notif_read', JSON.stringify([...next]));
+      saveReadIds(next);
+      setNotifications((ns) => ns.map((n) => n.id === id ? { ...n, read: true } : n));
+      setUnreadCount((c) => Math.max(0, c - 1));
       return next;
     });
-  }, []);
+  }, [saveReadIds]);
 
   const markAllAsRead = useCallback(() => {
-    setReadIds((prev) => {
-      const next = new Set(prev);
-      notifications.forEach((n) => next.add(n.id));
-      localStorage.setItem('crm_notif_read', JSON.stringify([...next]));
-      return next;
+    setNotifications((ns) => {
+      const next = new Set(readIds);
+      ns.forEach((n) => next.add(n.id));
+      saveReadIds(next);
+      setReadIds(next);
+      setUnreadCount(0);
+      return ns.map((n) => ({ ...n, read: true }));
     });
-    setUnreadCount(0);
-  }, [notifications]);
+  }, [readIds, saveReadIds]);
 
-  const openPanel  = useCallback(() => setPanelOpen(true),  []);
-  const closePanel = useCallback(() => setPanelOpen(false), []);
+  const openPanel   = useCallback(() => setPanelOpen(true),  []);
+  const closePanel  = useCallback(() => setPanelOpen(false), []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
 
-  // When panel opens, mark all visible as read after 3s
+  // Auto-mark all read after panel open for 3 seconds
   useEffect(() => {
     if (!panelOpen) return;
     const t = setTimeout(() => markAllAsRead(), 3000);
@@ -97,17 +105,9 @@ export function NotificationProvider({ children }) {
 
   return (
     <NotificationContext.Provider value={{
-      notifications,
-      unreadCount,
-      summary,
-      loading,
-      panelOpen,
-      openPanel,
-      closePanel,
-      togglePanel,
-      markAsRead,
-      markAllAsRead,
-      refresh: fetchNotifications,
+      notifications, unreadCount, summary, loading,
+      panelOpen, openPanel, closePanel, togglePanel,
+      markAsRead, markAllAsRead, refresh: fetchNotifications,
     }}>
       {children}
     </NotificationContext.Provider>

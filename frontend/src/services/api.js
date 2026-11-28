@@ -61,6 +61,7 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshErr) {
         isRefreshing = false;
+        onRefreshed(null); // reject all queued subscribers before redirecting
         localStorage.removeItem('crm_access_token');
         localStorage.removeItem('crm_user');
         window.location.href = '/login';

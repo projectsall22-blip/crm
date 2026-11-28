@@ -5,7 +5,7 @@ import User from '../models/User.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { unauthorized, badRequest, notFoundErr } from '../utils/errors.js';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, hashToken, randomTokenHex } from '../utils/jwt.js';
-import { config } from '../config/env.js';
+import { config, isDev } from '../config/env.js';
 import validate from '../middleware/validate.js';
 import { sendRawEmail } from '../services/emailService.js';
 import logActivity from '../utils/activityLogger.js';
@@ -107,8 +107,8 @@ export const login = asyncHandler(async (req, res) => {
   user.otpExpires = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  // Log OTP immediately (visible in Render logs before email attempt)
-  console.log(`[auth] OTP for ${user.email} : ${otp}`);
+  // Log OTP only in development (never in production — defeats MFA)
+  if (isDev) console.log(`[auth] OTP for ${user.email} : ${otp}`);
 
   // Return otpToken IMMEDIATELY — don't wait for email delivery
   const otpToken = signOtpToken(user._id);
@@ -203,8 +203,8 @@ export const resendOtp = asyncHandler(async (req, res) => {
   user.otpExpires = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  // Log OTP immediately
-  console.log(`[auth] OTP for ${user.email} : ${otp}`);
+  // Log OTP only in development
+  if (isDev) console.log(`[auth] OTP for ${user.email} : ${otp}`);
 
   // Respond immediately, send email in background
   res.json({ message: 'A new OTP has been sent to your email.' });
@@ -233,7 +233,8 @@ export const logout = asyncHandler(async (req, res) => {
 
 // ── POST /auth/refresh ─────────────────────────────────────────
 export const refresh = asyncHandler(async (req, res) => {
-  const token = req.cookies?.refreshToken || req.body?.refreshToken;
+  // Only accept refresh token from httpOnly cookie — never from body (security)
+  const token = req.cookies?.refreshToken;
   if (!token) throw unauthorized('Refresh token required.');
 
   let decoded;
@@ -300,9 +301,43 @@ export const forgotPassword = asyncHandler(async (req, res) => {
 
 // ── GET /auth/me ───────────────────────────────────────────────
 export const me = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id);
-  if (!user) throw notFoundErr('User not found');
-  res.json({ user: user.toSafeObject() });
+  // req.user is already attached by protect middleware — no extra DB hit needed
+  res.json({ user: req.user.toSafeObject() });
+});
+
+// ── POST /auth/reset-password ──────────────────────────────────
+export const resetPasswordValidation = [
+  body('token').isString().notEmpty().withMessage('Reset token is required'),
+  body('password').isString().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+];
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.body;
+
+  const tokenHash = hashToken(token);
+  const user = await User.findOne({
+    resetTokenHash: tokenHash,
+    resetTokenExpires: { $gt: new Date() },
+  });
+
+  if (!user) throw badRequest('Reset link is invalid or has expired. Please request a new one.');
+
+  user.password          = password; // pre-save hook re-hashes
+  user.resetTokenHash    = null;
+  user.resetTokenExpires = null;
+  // Invalidate all sessions on password reset
+  user.refreshTokenHash  = null;
+  await user.save();
+
+  await logActivity({
+    type: 'update',
+    description: `${user.firstName} ${user.lastName} reset their password`,
+    entityType: 'user',
+    entityId: user._id,
+    performedBy: user._id,
+  });
+
+  res.json({ message: 'Password reset successful. You can now log in with your new password.' });
 });
 
 // ── Utility ───────────────────────────────────────────────────

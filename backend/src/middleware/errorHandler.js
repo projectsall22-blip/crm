@@ -45,6 +45,7 @@ export function errorHandler(err, req, res, next) {
 
   return res.status(status).json({
     message,
+    ...(err.errors ? { errors: err.errors } : {}),
     ...(isProd ? {} : { stack: err.stack }),
   });
 }

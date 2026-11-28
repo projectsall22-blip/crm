@@ -104,7 +104,7 @@ export default function Leads() {
         {loading ? (
           <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
         ) : leads.length === 0 ? (
-          <EmptyState icon={Target} title="No leads found" message="Start by creating a new lead." action={<button onClick={() => setShowCreate(true)} className="btn-primary">New Lead</button>} />
+          <EmptyState icon={Target} title="No leads found" message="Start by creating a new lead." action={<button onClick={() => setShowQuickLead(true)} className="btn-primary">New Lead</button>} />
         ) : (
           <div className="overflow-x-auto">
             <table className="table-base">

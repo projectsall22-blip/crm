@@ -11,7 +11,8 @@ export default function Documents() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [showUpload, setShowUpload] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving]       = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [file, setFile] = useState(null);
   const [form, setForm] = useState({ name:'', type:'Other', relatedType:'client' });
 
@@ -28,8 +29,8 @@ export default function Documents() {
 
   const handleUpload = async (e) => {
     e.preventDefault();
-    if (!file) return alert('Select a file first');
-    setSaving(true);
+    if (!file) { setUploadError('Select a file first'); return; }
+    setSaving(true); setUploadError('');
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -41,23 +42,29 @@ export default function Documents() {
       setFile(null);
       setForm({ name:'', type:'Other', relatedType:'client' });
       fetchDocs();
-    } catch (err) { alert(err.response?.data?.message || 'Upload failed'); } finally { setSaving(false); }
+    } catch (err) { setUploadError(err.response?.data?.message || 'Upload failed'); } finally { setSaving(false); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this document?')) return;
-    try { await api.delete(`/documents/${id}`); fetchDocs(); } catch (err) { alert(err.response?.data?.message); }
+    try { await api.delete(`/documents/${id}`); fetchDocs(); }
+    catch (err) { setUploadError(err.response?.data?.message || 'Delete failed'); }
   };
 
-  const handleDownload = (docId, name) => {
-    const token = localStorage.getItem('crm_access_token');
-    const url = `/api/v1/documents/${docId}/download`;
-    const a = document.createElement('a');
-    a.href = url;
-    a.setAttribute('download', name);
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleDownload = async (docId, name) => {
+    try {
+      const res = await api.get(`/documents/${docId}/download`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const a   = document.createElement('a');
+      a.href    = url;
+      a.setAttribute('download', name || 'document');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setUploadError(err.response?.data?.message || 'Download failed');
+    }
   };
 
   const formatSize = (bytes) => {
@@ -110,8 +117,9 @@ export default function Documents() {
         )}
       </Card>
 
-      <Modal open={showUpload} onClose={() => setShowUpload(false)} title="Upload Document">
+      <Modal open={showUpload} onClose={() => { setShowUpload(false); setUploadError(''); }} title="Upload Document">
         <form onSubmit={handleUpload} className="space-y-3">
+          {uploadError && <div className="p-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{uploadError}</div>}
           <div>
             <label className="label">File *</label>
             <input type="file" onChange={(e) => setFile(e.target.files[0])} className="input py-1.5" required />

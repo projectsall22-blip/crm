@@ -148,7 +148,14 @@ export const downloadDocument = asyncHandler(async (req, res) => {
     }
   }
 
-  const fullPath = path.resolve(config.upload.dir, document.filePath);
+  const uploadRoot = path.resolve(config.upload.dir);
+  const fullPath   = path.resolve(uploadRoot, document.filePath);
+
+  // Path traversal guard — ensure resolved path stays inside upload dir
+  if (!fullPath.startsWith(uploadRoot + path.sep) && fullPath !== uploadRoot) {
+    throw forbidden('Invalid file path.');
+  }
+
   if (!fs.existsSync(fullPath)) throw notFoundErr('File not found on disk.');
 
   logActivity({ type: 'update', description: `Document "${document.name}" downloaded`, entityType: 'document', entityId: document._id, performedBy: req.user._id });

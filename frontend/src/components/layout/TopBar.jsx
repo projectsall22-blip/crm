@@ -178,8 +178,10 @@ export default function TopBar({ onMenuClick }) {
             className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-gray-100 transition-colors"
           >
             <div className={`w-8 h-8 rounded-full ${roleColor} text-white flex items-center
-              justify-center text-xs font-bold ring-2 ring-white shadow-sm`}>
-              {initials}
+              justify-center text-xs font-bold ring-2 ring-white shadow-sm overflow-hidden`}>
+              {user?.avatarUrl
+                ? <img src={user.avatarUrl} alt="avatar" className="w-full h-full object-cover" />
+                : initials}
             </div>
             <div className="hidden sm:block text-left">
               <p className="text-sm font-semibold text-gray-800 leading-tight">
@@ -196,8 +198,10 @@ export default function TopBar({ onMenuClick }) {
               <div className="px-4 py-3 border-b border-gray-100">
                 <div className="flex items-center gap-2.5">
                   <div className={`w-9 h-9 rounded-full ${roleColor} text-white flex items-center
-                    justify-center text-sm font-bold`}>
-                    {initials}
+                    justify-center text-sm font-bold overflow-hidden`}>
+                    {user?.avatarUrl
+                      ? <img src={user.avatarUrl} alt="avatar" className="w-full h-full object-cover" />
+                      : initials}
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-gray-800 truncate">
@@ -216,11 +220,11 @@ export default function TopBar({ onMenuClick }) {
                 </div>
               </div>
               <button
-                onClick={() => { setProfileOpen(false); navigate('/dashboard'); }}
+                onClick={() => { setProfileOpen(false); navigate('/profile'); }}
                 className="w-full flex items-center gap-2 px-4 py-2.5 text-sm
                   text-gray-700 hover:bg-gray-50 transition-colors"
               >
-                <User className="w-4 h-4 text-indigo-500" /> Dashboard
+                <User className="w-4 h-4 text-indigo-500" /> My Profile
               </button>
               <button
                 onClick={handleLogout}

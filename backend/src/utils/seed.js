@@ -249,12 +249,14 @@ async function seed() {
   }
 
   console.log('[seed] Seeding complete.');
-  console.log('\n=================================');
-  console.log('Default credentials:');
-  console.log(`  Admin:    ${config.defaults.adminEmail} / ${config.defaults.adminPassword}`);
-  console.log('  Manager:  manager@brokerage.com / Manager123!');
-  console.log('  Producer:  producer@brokerage.com / Producer123!');
-  console.log('=================================\n');
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('\n=================================');
+    console.log('Default credentials (dev only):');
+    console.log(`  Admin:    ${config.defaults.adminEmail} / ${config.defaults.adminPassword}`);
+    console.log('  Manager:  manager@brokerage.com / Manager123!');
+    console.log('  Producer:  producer@brokerage.com / Producer123!');
+    console.log('=================================\n');
+  }
 
   process.exit(0);
 }

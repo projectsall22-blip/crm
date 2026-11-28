@@ -9,16 +9,15 @@ export default function AuditLogs() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
-  const [userFilter, setUserFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/audit-logs', { params: { page, limit:30, userId:userFilter||undefined, method:methodFilter||undefined } });
+      const res = await api.get('/audit-logs', { params: { page, limit:30, method:methodFilter||undefined } });
       setLogs(res.data.data); setPagination(res.data.pagination);
     } catch {} finally { setLoading(false); }
-  }, [page, userFilter, methodFilter]);
+  }, [page, methodFilter]);
 
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
 

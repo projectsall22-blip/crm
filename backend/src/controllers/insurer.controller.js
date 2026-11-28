@@ -45,7 +45,7 @@ export const createInsurer = asyncHandler(async (req, res) => {
   const existing = await Insurer.findOne({ companyName: req.body.companyName });
   if (existing) throw badRequest('An insurer with this name already exists.');
   const insurer = await Insurer.create({ ...req.body, createdBy: req.user._id });
-  await logActivity({ type: 'create', description: `Insurer ${insurer.companyName} created`, entityType: 'client', performedBy: req.user._id, metadata: { insurerId: insurer._id } });
+  await logActivity({ type: 'create', description: `Insurer ${insurer.companyName} created`, entityType: 'user', entityId: insurer._id, performedBy: req.user._id, metadata: { insurerId: insurer._id } });
   res.status(201).json({ insurer, message: 'Insurance company created' });
 });
 

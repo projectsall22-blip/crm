@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Target, FileText,
   RefreshCw, CheckSquare, FolderOpen, Mail,
-  Building2, BarChart3, Shield, Settings, UserCog, ClipboardList,
+  Building2, BarChart3, Shield, Settings, UserCog, ClipboardList, UserCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 
@@ -16,6 +16,7 @@ const ALL_NAV = [
   { to: '/tasks',        label: 'Tasks',     icon: CheckSquare,     roles: ['admin', 'manager', 'producer'] },
   { to: '/documents',    label: 'Documents', icon: FolderOpen,      roles: ['admin', 'manager', 'producer'] },
   { to: '/email/logs',   label: 'Email Logs',icon: Mail,            roles: ['admin', 'manager', 'producer'] },
+  { to: '/profile',      label: 'My Profile', icon: UserCircle,      roles: ['admin', 'manager', 'producer'] },
   {
     group: 'Administration',
     items: [

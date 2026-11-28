@@ -97,7 +97,7 @@ export const getPolicyStats = asyncHandler(async (req, res) => {
 
   const premiumAgg = await Policy.aggregate([
     { $match: filter },
-    { $group: { _id: null, totalPremium: { $sum: '$basePremium' } } },
+    { $group: { _id: null, totalPremium: { $sum: '$totalPremium' } } },
   ]);
   const totalPremium = premiumAgg[0]?.totalPremium || 0;
 
@@ -226,6 +226,11 @@ export const updatePolicy = asyncHandler(async (req, res) => {
     if (req.body[f] !== undefined) policy[f] = req.body[f];
   }
 
+  // Recalculate commissionAmount whenever premium or rate changes
+  const premium    = Number(policy.totalPremium)    || 0;
+  const pct        = Number(policy.commissionPercent) || 0;
+  policy.commissionAmount = Number(((premium * pct) / 100).toFixed(2));
+
   await policy.save();
   res.json({ policy, message: 'Policy updated' });
 });
@@ -282,7 +287,7 @@ export const cancelPolicy = asyncHandler(async (req, res) => {
 // DELETE /policies/:id
 export const deletePolicy = asyncHandler(async (req, res) => {
   const policy = await Policy.findById(req.params.id);
-  if (!policy) throw notFoundErr('Policy not found');
+  assertPolicyOwnership(req, policy); // ownership check added
   if (policy.policyStatus === 'Active') throw badRequest('Cannot delete an active policy.');
   await Policy.findByIdAndDelete(req.params.id);
   res.json({ message: 'Policy deleted' });

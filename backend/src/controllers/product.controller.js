@@ -41,7 +41,7 @@ export const createProduct = asyncHandler(async (req, res) => {
   const insurer = await Insurer.findById(req.body.insurerId);
   if (!insurer) throw badRequest('Referenced insurer does not exist.');
   const product = await Product.create({ ...req.body, createdBy: req.user._id });
-  await logActivity({ type: 'create', description: `Product ${product.productName} created`, entityType: 'client', performedBy: req.user._id, metadata: { productId: product._id } });
+  await logActivity({ type: 'create', description: `Product ${product.productName} created`, entityType: 'user', entityId: product._id, performedBy: req.user._id, metadata: { productId: product._id } });
   res.status(201).json({ product, message: 'Product created' });
 });
 

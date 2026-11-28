@@ -65,8 +65,10 @@ function leadScopeFilter(req) {
 function assertLeadOwnership(req, lead) {
   if (!lead) throw notFoundErr('Lead not found');
   if (req.user.role === 'admin' || req.user.role === 'manager') return lead;
+  // Handle both populated object and plain ObjectId
   const ownerId = lead.ownerProducerId || lead.assignedProducer;
-  if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+  const ownerIdStr = ownerId?._id ? ownerId._id.toString() : ownerId?.toString();
+  if (!ownerIdStr || ownerIdStr !== req.user._id.toString()) {
     throw forbidden('You do not have access to this lead.');
   }
   return lead;
@@ -117,15 +119,29 @@ export const listLeads = asyncHandler(async (req, res) => {
 // GET /leads/kanban — pipeline grouped by status
 export const getKanban = asyncHandler(async (req, res) => {
   const baseFilter = leadScopeFilter(req);
-  const pipeline = [];
+
+  // Single aggregation with $facet — one DB round-trip instead of 8
+  const facetStages = {};
   for (const status of LEAD_STATUSES) {
-    const leads = await Lead.find({ ...baseFilter, leadStatus: status })
-      .populate('assignedProducer', 'firstName lastName')
-      .populate('clientId', 'firstName lastName')
-      .sort({ priority: -1, createdAt: -1 })
-      .limit(200);
-    pipeline.push({ status, leads, count: leads.length });
+    facetStages[status] = [
+      { $match: { ...baseFilter, leadStatus: status } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 200 },
+      { $lookup: { from: 'users',   localField: 'assignedProducer', foreignField: '_id', as: '_producer', pipeline: [{ $project: { firstName:1, lastName:1 } }] } },
+      { $lookup: { from: 'clients', localField: 'clientId',         foreignField: '_id', as: '_client',   pipeline: [{ $project: { firstName:1, lastName:1 } }] } },
+      { $addFields: { assignedProducer: { $arrayElemAt: ['$_producer', 0] }, clientId: { $arrayElemAt: ['$_client', 0] } } },
+      { $project: { _producer: 0, _client: 0 } },
+    ];
   }
+
+  const [result] = await Lead.aggregate([{ $facet: facetStages }]);
+
+  const pipeline = LEAD_STATUSES.map((status) => ({
+    status,
+    leads: result[status] || [],
+    count: (result[status] || []).length,
+  }));
+
   res.json({ pipeline });
 });
 
@@ -265,10 +281,10 @@ export const updateLead = asyncHandler(async (req, res) => {
     if (req.body[f] !== undefined) lead[f] = req.body[f];
   }
 
-  // Assignment — admin can reassign
-  if (req.body.assignedProducer !== undefined && req.user.role === 'admin') {
+  // Assignment — admin/manager can reassign
+  if (req.body.assignedProducer !== undefined && req.user.role !== 'producer') {
     lead.assignedProducer = req.body.assignedProducer;
-    lead.ownerProducerId = req.body.assignedProducer;
+    lead.ownerProducerId  = req.body.assignedProducer;
   }
 
   lead.activities.push({
@@ -409,8 +425,6 @@ export const markWon = asyncHandler(async (req, res) => {
         lastName,
         email: lead.email || '',
         phone: lead.phone || '',
-        address: '',
-        country: '',
         leadSource: lead.leadSource || '',
         notes: `Auto-created when lead "${lead.leadId}" was marked Won.`,
         createdBy: lead.createdBy || req.user._id,

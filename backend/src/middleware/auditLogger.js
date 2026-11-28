@@ -28,9 +28,8 @@ export function requestLogger(req, res, next) {
   res.on('finish', () => {
     setImmediate(async () => {
       try {
-        // Only audit API calls
-        if (!req.originalUrl.startsWith('/api/v1') && req.path !== '/health') return;
-        if (req.path === '/health') return;
+        // Only audit API calls — skip health check and non-API paths
+        if (!req.originalUrl.startsWith('/api/v1')) return;
 
         const user = req.user;
         const action = deriveAction(req, res);

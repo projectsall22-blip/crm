@@ -15,7 +15,9 @@ export function validate(req, res, next) {
     value: e.value,
   }));
 
-  return next(badRequest('Validation failed'));
+  const err = badRequest('Validation failed');
+  err.errors = formatted;
+  return next(err);
 }
 
 /**

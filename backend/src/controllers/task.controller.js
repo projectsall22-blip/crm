@@ -91,12 +91,24 @@ export const updateTask = asyncHandler(async (req, res) => {
   const task = await Task.findById(req.params.id);
   if (!task) throw notFoundErr('Task not found');
 
-  const updatable = ['title', 'description', 'assignedTo', 'dueDate', 'priority', 'status', 'taskType', 'notes'];
+  // Ownership check: producers can only update tasks assigned to them or created by them
+  if (req.user.role === 'producer') {
+    const assignedId = task.assignedTo?._id?.toString() ?? task.assignedTo?.toString();
+    const createdId  = task.createdBy?._id?.toString()  ?? task.createdBy?.toString();
+    if (assignedId !== req.user._id.toString() && createdId !== req.user._id.toString()) {
+      throw forbidden('You can only update tasks assigned to or created by you.');
+    }
+  }
+
+  // dueDate handled separately (needs Date conversion) — remove from generic loop
+  const updatable = ['title', 'description', 'assignedTo', 'priority', 'status', 'taskType', 'notes'];
   for (const f of updatable) {
     if (req.body[f] !== undefined) task[f] = req.body[f];
   }
 
-  if (req.body.dueDate) task.dueDate = new Date(req.body.dueDate);
+  if (req.body.dueDate !== undefined) {
+    task.dueDate = req.body.dueDate ? new Date(req.body.dueDate) : null;
+  }
   if (req.body.status === 'Completed') task.completedAt = new Date();
 
   await task.save();

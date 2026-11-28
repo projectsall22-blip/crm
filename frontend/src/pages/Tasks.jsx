@@ -16,7 +16,8 @@ export default function Tasks() {
   const [statusFilter, setStatusFilter] = useState('');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving]       = useState(false);
+  const [createError, setCreateError] = useState('');
   const [producers, setProducers] = useState([]);
   const [form, setForm] = useState({ title:'', description:'', assignedTo:'', dueDate:'', priority:'Medium', status:'Pending', taskType:'Follow-up', notes:'' });
 
@@ -37,13 +38,13 @@ export default function Tasks() {
   }, [user.role]);
 
   const handleCreate = async (e) => {
-    e.preventDefault(); setSaving(true);
+    e.preventDefault(); setSaving(true); setCreateError('');
     try {
       await api.post('/tasks', { ...form, dueDate: form.dueDate || undefined });
       setShowCreate(false);
       setForm({ title:'',description:'',assignedTo:'',dueDate:'',priority:'Medium',status:'Pending',taskType:'Follow-up',notes:'' });
       fetchTasks();
-    } catch (err) { alert(err.response?.data?.message || 'Error'); } finally { setSaving(false); }
+    } catch (err) { setCreateError(err.response?.data?.message || 'Failed to create task'); } finally { setSaving(false); }
   };
 
   const handleComplete = async (task) => {
@@ -106,8 +107,9 @@ export default function Tasks() {
         )}
       </Card>
 
-      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="New Task">
+      <Modal open={showCreate} onClose={() => { setShowCreate(false); setCreateError(''); }} title="New Task">
         <form onSubmit={handleCreate} className="space-y-3">
+          {createError && <div className="p-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{createError}</div>}
           <Input label="Title *" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           <div className="grid grid-cols-2 gap-3">
             <Select label="Priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>

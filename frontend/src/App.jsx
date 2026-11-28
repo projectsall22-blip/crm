@@ -6,6 +6,7 @@ import { useAuth } from './context/AuthContext.jsx';
 
 import Login            from './pages/auth/Login.jsx';
 import ForgotPassword   from './pages/auth/ForgotPassword.jsx';
+import ResetPassword    from './pages/auth/ResetPassword.jsx';
 import Dashboard        from './pages/Dashboard.jsx';
 import Clients          from './pages/Clients.jsx';
 import ClientProfile    from './pages/ClientProfile.jsx';
@@ -25,6 +26,7 @@ import Products         from './pages/Products.jsx';
 import Users            from './pages/Users.jsx';
 import Reports          from './pages/Reports.jsx';
 import AuditLogs        from './pages/AuditLogs.jsx';
+import Profile          from './pages/Profile.jsx';
 import NotFound         from './pages/NotFound.jsx';
 
 export default function App() {
@@ -35,6 +37,7 @@ export default function App() {
     <Routes>
       <Route path="/login"           element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password"  element={<ResetPassword />} />
 
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route path="/"              element={<Dashboard />} />
@@ -60,6 +63,7 @@ export default function App() {
         <Route path="/users"     element={<ProtectedRoute roles={['admin']}><Users /></ProtectedRoute>} />
         <Route path="/reports"   element={<ProtectedRoute roles={['admin','manager']}><Reports /></ProtectedRoute>} />
         <Route path="/audit-logs"element={<ProtectedRoute roles={['admin']}><AuditLogs /></ProtectedRoute>} />
+        <Route path="/profile"   element={<Profile />} />
       </Route>
 
       <Route path="*" element={<NotFound />} />

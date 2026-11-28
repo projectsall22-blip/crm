@@ -1,7 +1,5 @@
 import crypto from 'crypto';
 
-const counters = {};
-
 /**
  * Generates a human-readable, prefixed ID with a timestamp and random suffix.
  * e.g. CLT-20261114-AB12XY
