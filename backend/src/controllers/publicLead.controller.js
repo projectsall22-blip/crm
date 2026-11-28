@@ -237,8 +237,7 @@ export const submitPublicLead = asyncHandler(async (req, res) => {
 
   // ── Section 1: Save lead to DB ──────────────────────────────
   const lead = await Lead.create({
-    leadId: ids.lead(),
-    clientName: clientName.trim(),
+    leadId: await ids.lead(),
     email: email?.trim() || '',
     phone: phone?.trim() || '',
     insuranceType,

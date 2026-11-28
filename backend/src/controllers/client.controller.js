@@ -155,7 +155,7 @@ export const createClient = asyncHandler(async (req, res) => {
   }
 
   const client = await Client.create({
-    clientId: ids.client(),
+    clientId: await ids.client(),
     firstName: req.body.firstName,
     lastName:  req.body.lastName  || '',
     email:     email              || '',

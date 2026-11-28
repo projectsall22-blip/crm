@@ -1,10 +1,39 @@
 import crypto from 'crypto';
+import Counter from '../models/Counter.js';
 
 /**
- * Generates a human-readable, prefixed ID with a timestamp and random suffix.
- * e.g. CLT-20261114-AB12XY
+ * nextSeq — atomically increments the counter for a given entity+year
+ * and returns the next sequence number.
  *
- * This avoids a separate counter collection while remaining collision-resistant.
+ * @param {string} entity  e.g. 'lead' | 'client'
+ * @param {number} year    e.g. 2026
+ * @returns {Promise<number>}
+ */
+async function nextSeq(entity, year) {
+  const doc = await Counter.findOneAndUpdate(
+    { _id: `${entity}_${year}` },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true }
+  );
+  return doc.seq;
+}
+
+/**
+ * generateSequentialId
+ * Produces IDs like: 2026-0001, 2026-0002 … 2026-9999, 2027-0001 …
+ *
+ * @param {string} entity  'lead' | 'client' — determines counter bucket
+ * @returns {Promise<string>}
+ */
+export async function generateSequentialId(entity) {
+  const year = new Date().getFullYear();
+  const seq  = await nextSeq(entity, year);
+  return `${year}-${String(seq).padStart(4, '0')}`;
+}
+
+/**
+ * generateId — legacy random ID for non-sequential entities (policy, task, etc.)
+ * e.g. POL-20261114-AB12XY
  */
 export function generateId(prefix = 'ID') {
   const now = new Date();
@@ -16,17 +45,21 @@ export function generateId(prefix = 'ID') {
   return `${prefix}-${dateStr}-${rand}`;
 }
 
-// Predefined prefixes for each collection
+/**
+ * ids — convenience wrappers.
+ * lead/client use sequential year-based IDs.
+ * Everything else keeps the random date-based format.
+ */
 export const ids = {
-  client: () => generateId('CLT'),
-  lead: () => generateId('LD'),
-  policy: () => generateId('POL'),
-  payment: () => generateId('PMT'),
-  commission: () => generateId('COM'),
-  renewal: () => generateId('RNW'),
-  document: () => generateId('DOC'),
-  emailLog: () => generateId('EML'),
-  task: () => generateId('TSK'),
+  lead:      () => generateSequentialId('lead'),
+  client:    () => generateSequentialId('client'),
+  policy:    () => generateId('POL'),
+  payment:   () => generateId('PMT'),
+  commission:() => generateId('COM'),
+  renewal:   () => generateId('RNW'),
+  document:  () => generateId('DOC'),
+  emailLog:  () => generateId('EML'),
+  task:      () => generateId('TSK'),
 };
 
 export default generateId;

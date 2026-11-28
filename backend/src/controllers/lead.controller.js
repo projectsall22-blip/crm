@@ -202,8 +202,7 @@ export const createLead = asyncHandler(async (req, res) => {
   }
 
   const lead = await Lead.create({
-    leadId: ids.lead(),
-    clientId: clientId || null,
+    leadId: await ids.lead(),
     clientName: resolvedClientName,
     email: resolvedEmail || '',
     phone: resolvedPhone || '',
@@ -420,7 +419,7 @@ export const markWon = asyncHandler(async (req, res) => {
     } else {
       // Create new client record from lead data
       client = await Client.create({
-        clientId: ids.client(),
+        clientId: await ids.client(),
         firstName,
         lastName,
         email: lead.email || '',
