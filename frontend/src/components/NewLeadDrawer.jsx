@@ -23,13 +23,17 @@ import CanadaAddressFields, { formatAddressString } from './CanadaAddressFields.
 // When used logged-in, pass `loggedInUser` prop (the auth user object).
 // When used without login (public page), leave `loggedInUser` undefined.
 
-const ALL_STEPS   = ['Producer', 'Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
-const SKIP_STEPS  = ['Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
+const ALL_STEPS    = ['Producer', 'Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
+const ADMIN_STEPS  = ['Client Details', 'Insurance Type', 'Questionnaire', 'Assign Producer', 'Review & Submit'];
+const SKIP_STEPS   = ['Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
 
 export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
-  // If logged-in as any role → skip producer step
+  const isAdmin      = loggedInUser?.role === 'admin';
+  const isProducer   = loggedInUser?.role === 'producer';
   const skipProducer = !!loggedInUser;
-  const STEPS = skipProducer ? SKIP_STEPS : ALL_STEPS;
+
+  // Admin gets an extra "Assign Producer" step before Review
+  const STEPS = !loggedInUser ? ALL_STEPS : isAdmin ? ADMIN_STEPS : SKIP_STEPS;
 
   const [step, setStep]           = useState(0);
   const [producers, setProducers] = useState([]);
@@ -92,12 +96,21 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
       }));
       setSelectedRecipients(new Set([loggedInUser.email]));
     } else if (loggedInUser) {
-      // admin / manager — no producer pre-selected
-      setForm((f) => ({ ...f, producerId: '', producerName: '', producerEmail: '' }));
+      // admin/manager — default to themselves, can change in Assign step
+      setForm((f) => ({
+        ...f,
+        producerId:    loggedInUser._id,
+        producerName:  `${loggedInUser.firstName} ${loggedInUser.lastName}`,
+        producerEmail: loggedInUser.email,
+      }));
     }
 
-    // Public or admin/manager — fetch producers for public mode
+    // Public mode → fetch producers for producer selection step
     if (!skipProducer) {
+      api.get('/public/lead/producers').then((r) => setProducers(r.data.producers || [])).catch(() => {});
+    }
+    // Admin → also fetch producers for the Assign Producer step
+    if (loggedInUser?.role === 'admin') {
       api.get('/public/lead/producers').then((r) => setProducers(r.data.producers || [])).catch(() => {});
     }
     api.get('/public/lead/policy-types').then((r) => setPolicyTypes(r.data.policyTypes || [])).catch(() => {});
@@ -138,9 +151,10 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   const stepName = STEPS[step];
 
   const canNext = () => {
-    if (stepName === 'Producer')       return !!form.producerId;
-    if (stepName === 'Client Details') return !!form.clientName.trim();
-    if (stepName === 'Insurance Type') return !!insuranceType;
+    if (stepName === 'Producer')         return !!form.producerId;
+    if (stepName === 'Client Details')   return !!form.clientName.trim();
+    if (stepName === 'Insurance Type')   return !!insuranceType;
+    if (stepName === 'Assign Producer')  return true; // optional — admin can keep myself
     return true;
   };
 
@@ -181,7 +195,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
       if (loggedInUser) {
         // Logged-in: route through public/lead/submit which handles both
         // DB save AND the beautifully-formatted questionnaire email in one call.
-        // Producer ID: use pre-set form.producerId (producer) or logged-in user (producer role)
+        // Producer ID: admin can choose in Assign step, producer=self, manager=no assignment
         const submitPayload = {
           ...payload,
           producerId: form.producerId || loggedInUser._id,
@@ -594,6 +608,100 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                 </div>
               )}
 
+              {/* ── STEP: Assign Producer (admin only) ── */}
+              {stepName === 'Assign Producer' && (
+                <div className="space-y-4">
+                  <SectionHeader
+                    icon={<User className="w-5 h-5 text-indigo-600" />}
+                    title="Assign Producer"
+                    subtitle="Choose who will manage this lead. Defaults to you if no one is selected."
+                  />
+
+                  {/* Myself (default) */}
+                  <button
+                    onClick={() => setForm((f) => ({
+                      ...f,
+                      producerId:    loggedInUser._id,
+                      producerName:  `${loggedInUser.firstName} ${loggedInUser.lastName}`,
+                      producerEmail: loggedInUser.email,
+                    }))}
+                    className={`w-full flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                      form.producerId === loggedInUser._id
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                      {loggedInUser.firstName?.[0]}{loggedInUser.lastName?.[0]}
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-semibold text-gray-900">
+                        {loggedInUser.firstName} {loggedInUser.lastName}
+                        <span className="ml-2 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium">Myself</span>
+                      </p>
+                      <p className="text-xs text-gray-500">{loggedInUser.email}</p>
+                    </div>
+                    {form.producerId === loggedInUser._id && (
+                      <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* Divider */}
+                  {producers.length > 0 && (
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-xs text-gray-400 font-medium">or assign to a producer</span>
+                      <div className="flex-1 h-px bg-gray-200" />
+                    </div>
+                  )}
+
+                  {/* Producers list */}
+                  {producers.length === 0 ? (
+                    <p className="text-sm text-gray-400 text-center py-4">No producers found in the system.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {producers.map((p) => (
+                        <button
+                          key={p._id}
+                          onClick={() => setForm((f) => ({
+                            ...f,
+                            producerId:    p._id,
+                            producerName:  `${p.firstName} ${p.lastName}`,
+                            producerEmail: p.email,
+                          }))}
+                          className={`w-full flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                            form.producerId === p._id
+                              ? 'border-indigo-500 bg-indigo-50'
+                              : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'
+                          }`}
+                        >
+                          <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                            {p.firstName?.[0]}{p.lastName?.[0]}
+                          </div>
+                          <div className="flex-1">
+                            <p className="font-semibold text-gray-900">{p.firstName} {p.lastName}</p>
+                            <p className="text-xs text-gray-500">{p.email}</p>
+                          </div>
+                          {form.producerId === p._id && (
+                            <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Current selection summary */}
+                  {form.producerId && (
+                    <div className="mt-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <p className="text-sm text-emerald-800">
+                        Lead will be assigned to <strong>{form.producerName}</strong>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* ── STEP: Review & Submit ── */}
               {stepName === 'Review & Submit' && (
                 <div className="space-y-5">
@@ -605,7 +713,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                   <ReviewCard title="Saved to Database" color="indigo">
                     {form.producerName && <ReviewRow label="Producer" value={form.producerName} />}
                     {!form.producerName && loggedInUser && (
-                      <ReviewRow label="Assigned By" value={`${loggedInUser.firstName} ${loggedInUser.lastName} (admin will assign producer)`} />
+                      <ReviewRow label="Producer" value={`${loggedInUser.firstName} ${loggedInUser.lastName} (self)`} />
                     )}
                     <ReviewRow label="Client Name" value={form.clientName} />
                     <ReviewRow label="Phone"       value={form.phone || '—'} />
