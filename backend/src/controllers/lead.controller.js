@@ -359,29 +359,22 @@ export const updateStatus = asyncHandler(async (req, res) => {
   res.json({ lead, message: 'Status updated' });
 });
 
-// POST /leads/:id/won — mark lead as Won (opens policy registration)
 // POST /leads/:id/won — mark lead as Won + auto-create client if not already linked
 export const markWon = asyncHandler(async (req, res) => {
   const lead = await Lead.findById(req.params.id);
   assertLeadOwnership(req, lead);
 
   if (lead.leadStatus === 'Won') {
-    // Idempotent — don't create duplicate or re-trigger
-    return res.json({
-      lead,
-      alreadyWon: true,
-      message: 'Lead is already marked Won. No duplicate action performed.',
-    });
+    return res.json({ lead, alreadyWon: true, message: 'Lead is already marked Won. No duplicate action performed.' });
   }
 
+  const { quotes = [], checklist = {}, lossReason } = req.body;
+
   lead.leadStatus = 'Won';
-  lead.wonAt = new Date();
-  lead.activities.push({
-    type: 'won',
-    note: 'Lead marked as Won',
-    createdBy: req.user._id,
-    createdAt: new Date(),
-  });
+  lead.wonAt      = new Date();
+  if (quotes.length)   lead.quotes    = quotes;
+  if (Object.keys(checklist).length) lead.checklist = checklist;
+  lead.activities.push({ type: 'won', note: 'Lead marked as Won', createdBy: req.user._id, createdAt: new Date() });
 
   // ── Auto-create Client if not already linked ────────────────
   let client = null;
@@ -485,7 +478,7 @@ export const markWon = asyncHandler(async (req, res) => {
 
 // POST /leads/:id/lost — mark lead as Lost
 export const markLost = asyncHandler(async (req, res) => {
-  const { lossReason } = req.body;
+  const { lossReason, quotes = [], checklist = {} } = req.body;
   const lead = await Lead.findById(req.params.id);
   assertLeadOwnership(req, lead);
 
@@ -494,13 +487,11 @@ export const markLost = asyncHandler(async (req, res) => {
   }
 
   lead.leadStatus = 'Lost';
-  lead.lostAt = new Date();
-  lead.activities.push({
-    type: 'lost',
-    note: lossReason || 'Lead marked as Lost',
-    createdBy: req.user._id,
-    createdAt: new Date(),
-  });
+  lead.lostAt     = new Date();
+  if (lossReason)  lead.lossReason = lossReason;
+  if (quotes.length) lead.quotes   = quotes;
+  if (Object.keys(checklist).length) lead.checklist = checklist;
+  lead.activities.push({ type: 'lost', note: lossReason || 'Lead marked as Lost', createdBy: req.user._id, createdAt: new Date() });
   await lead.save();
 
   logActivity({

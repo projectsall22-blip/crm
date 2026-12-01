@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw } from 'lucide-react';
 import api from '../services/api.js';
-import { Card, StatusBadge, Spinner, Modal, Input, Select, Textarea } from '../components/ui.jsx';
+import { Card, StatusBadge, Spinner, Modal, Input, Select } from '../components/ui.jsx';
+import WonLostModal from '../components/WonLostModal.jsx';
 
 const STATUSES = ['New','Contacted','Follow-up','Interested','In Progress','Won','Lost','On Hold'];
 const AVAILABLE_EMAIL_FIELDS = [
@@ -62,26 +63,34 @@ export default function LeadProfile() {
   };
 
   const [wonNotice, setWonNotice] = useState({ show: false, clientName: '', clientId: '' });
+  const [wonLostModal, setWonLostModal] = useState({ open: false, type: 'won' });
+  const [wonLostLoading, setWonLostLoading] = useState(false);
 
-  const handleMarkWon = async () => {
+  const handleMarkWon = () => setWonLostModal({ open: true, type: 'won' });
+  const handleMarkLost = () => setWonLostModal({ open: true, type: 'lost' });
+
+  const handleWonLostConfirm = async (payload) => {
+    setWonLostLoading(true);
     try {
-      const res = await api.post(`/leads/${id}/won`);
-      if (res.data.clientCreated) {
-        setWonNotice({
-          show: true,
-          clientName: `${res.data.client?.firstName} ${res.data.client?.lastName}`,
-          clientId: res.data.client?._id,
-        });
-        fetchData(); // refresh lead data to show updated clientId
+      if (wonLostModal.type === 'won') {
+        const res = await api.post(`/leads/${id}/won`, payload);
+        setWonLostModal({ open: false, type: 'won' });
+        if (res.data.clientCreated) {
+          setWonNotice({ show: true, clientName: `${res.data.client?.firstName} ${res.data.client?.lastName}`, clientId: res.data.client?._id });
+          fetchData();
+        } else {
+          navigate(`/policies/register/${id}`);
+        }
       } else {
-        navigate(`/policies/register/${id}`);
+        await api.post(`/leads/${id}/lost`, payload);
+        setWonLostModal({ open: false, type: 'lost' });
+        fetchData();
       }
-    } catch (err) { alert(err.response?.data?.message || 'Error'); }
-  };
-
-  const handleMarkLost = async () => {
-    if (!window.confirm('Mark this lead as Lost?')) return;
-    try { await api.post(`/leads/${id}/lost`); fetchData(); } catch { }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Error');
+    } finally {
+      setWonLostLoading(false);
+    }
   };
 
   const handleFollowUp = async (e) => {
@@ -277,9 +286,18 @@ export default function LeadProfile() {
         </form>
       </Modal>
 
+      {/* Won/Lost Modal */}
+      <WonLostModal
+        open={wonLostModal.open}
+        type={wonLostModal.type}
+        leadName={lead?.clientName}
+        onClose={() => setWonLostModal({ open: false, type: 'won' })}
+        onConfirm={handleWonLostConfirm}
+        loading={wonLostLoading}
+      />
+
       {/* Won — Client Auto-Created Notice */}
-      {wonNotice.show && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+      {wonNotice.show && (        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-5 text-white text-center">
               <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-3">

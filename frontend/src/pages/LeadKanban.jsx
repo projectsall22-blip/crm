@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Trophy, ThumbsDown, Eye, RefreshCw } from 'lucide-react';
 import api from '../services/api.js';
 import { StatusBadge, Spinner } from '../components/ui.jsx';
+import WonLostModal from '../components/WonLostModal.jsx';
 
 const STATUS_COLORS = {
   New: 'border-blue-400', Contacted: 'border-slate-400', 'Follow-up': 'border-amber-400',
@@ -17,8 +18,11 @@ const COLUMN_BG = {
 
 export default function LeadKanban() {
   const navigate = useNavigate();
-  const [pipeline, setPipeline] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [pipeline, setPipeline]       = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [wonLostModal, setWonLostModal] = useState({ open: false, type: 'won', lead: null });
+  const [wonLostLoading, setWonLostLoading] = useState(false);
+  const [wonNotice, setWonNotice]     = useState({ show: false, clientName: '', clientId: '', leadId: '' });
 
   const fetchKanban = async () => {
     setLoading(true);
@@ -30,37 +34,37 @@ export default function LeadKanban() {
 
   useEffect(() => { fetchKanban(); }, []);
 
-  const handleMarkWon = async (lead) => {
+  const handleMarkWon  = (lead) => setWonLostModal({ open: true, type: 'won',  lead });
+  const handleMarkLost = (lead) => setWonLostModal({ open: true, type: 'lost', lead });
+
+  const handleWonLostConfirm = async (payload) => {
+    const { lead, type } = wonLostModal;
+    setWonLostLoading(true);
     try {
-      const res = await api.post(`/leads/${lead._id}/won`);
-      if (res.data.clientCreated) {
-        // Show a brief toast then redirect to policy registration
-        const clientName = `${res.data.client?.firstName} ${res.data.client?.lastName}`;
-        const msg = `✅ Lead Won!\n\nClient "${clientName}" has been automatically added to the CRM.\n\nProceed to register policy?`;
-        if (window.confirm(msg)) {
-          navigate(`/policies/register/${lead._id}`);
+      if (type === 'won') {
+        const res = await api.post(`/leads/${lead._id}/won`, payload);
+        setWonLostModal({ open: false, type: 'won', lead: null });
+        if (res.data.clientCreated) {
+          setWonNotice({ show: true, clientName: `${res.data.client?.firstName} ${res.data.client?.lastName}`, clientId: res.data.client?._id, leadId: lead._id });
         } else {
-          fetchKanban();
+          navigate(`/policies/register/${lead._id}`);
         }
       } else {
-        navigate(`/policies/register/${lead._id}`);
+        await api.post(`/leads/${lead._id}/lost`, payload);
+        setWonLostModal({ open: false, type: 'lost', lead: null });
+        fetchKanban();
       }
-    } catch (err) { alert(err.response?.data?.message || 'Error'); }
-  };
-
-  const handleMarkLost = async (lead) => {
-    if (!window.confirm(`Mark ${lead.clientName} as Lost?`)) return;
-    try {
-      await api.post(`/leads/${lead._id}/lost`);
-      fetchKanban();
-    } catch (err) { alert(err.response?.data?.message || 'Error'); }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Error');
+    } finally {
+      setWonLostLoading(false);
+    }
   };
 
   if (loading) return <div className="flex items-center justify-center h-64"><Spinner className="w-8 h-8" /></div>;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4">      <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-slate-800">Lead Pipeline</h1>
         <div className="flex gap-2">
           <button onClick={fetchKanban} className="btn-outline"><RefreshCw className="w-4 h-4" /> Refresh</button>
@@ -111,6 +115,42 @@ export default function LeadKanban() {
           </div>
         ))}
       </div>
+
+      {/* Won/Lost Modal */}
+      <WonLostModal
+        open={wonLostModal.open}
+        type={wonLostModal.type}
+        leadName={wonLostModal.lead?.clientName}
+        onClose={() => setWonLostModal({ open: false, type: 'won', lead: null })}
+        onConfirm={handleWonLostConfirm}
+        loading={wonLostLoading}
+      />
+
+      {/* Won Notice */}
+      {wonNotice.show && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-5 text-white text-center">
+              <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-3">
+                <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-bold">Lead Won!</h3>
+              <p className="text-emerald-100 text-sm mt-1">Client automatically added to CRM</p>
+            </div>
+            <div className="px-6 py-5 space-y-2">
+              <p className="text-sm text-gray-600 text-center mb-4">Client <strong>{wonNotice.clientName}</strong> created.</p>
+              <button onClick={() => { setWonNotice({ show: false }); navigate(`/policies/register/${wonNotice.leadId}`); }}
+                className="w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold text-sm">Register Policy</button>
+              <button onClick={() => { setWonNotice({ show: false }); navigate(`/clients/${wonNotice.clientId}`); }}
+                className="w-full py-3 rounded-xl border-2 border-emerald-500 text-emerald-700 font-semibold text-sm">View Client</button>
+              <button onClick={() => { setWonNotice({ show: false }); fetchKanban(); }}
+                className="w-full py-2 text-sm text-gray-400">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Card, StatusBadge, Spinner, EmptyState, Pagination } from '../components/ui.jsx';
 import NewLeadDrawer from '../components/NewLeadDrawer.jsx';
+import WonLostModal from '../components/WonLostModal.jsx';
 
 const STATUSES = ['New','Contacted','Follow-up','Interested','In Progress','Won','Lost','On Hold'];
 const PRIORITIES = ['Low','Medium','High','Urgent'];
@@ -37,6 +38,9 @@ export default function Leads() {
   const [page, setPage] = useState(1);
   const [showQuickLead, setShowQuickLead] = useState(false);
   const [wonNotice, setWonNotice] = useState({ show: false, clientName: '', clientId: '', leadId: '' });
+  // Won/Lost modal state
+  const [wonLostModal, setWonLostModal] = useState({ open: false, type: 'won', lead: null });
+  const [wonLostLoading, setWonLostLoading] = useState(false);
 
   const fetchLeads = useCallback(async () => {
     setLoading(true);
@@ -50,32 +54,40 @@ export default function Leads() {
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
 
-  const handleMarkWon = async (lead) => {
-    try {
-      const res = await api.post(`/leads/${lead._id}/won`);
-      // Show auto-client creation notification
-      if (res.data.clientCreated) {
-        setWonNotice({
-          show: true,
-          clientName: res.data.client?.firstName + ' ' + res.data.client?.lastName,
-          clientId: res.data.client?._id,
-          leadId: lead._id,
-        });
-      } else {
-        navigate(`/policies/register/${lead._id}`);
-      }
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to mark Won');
-    }
+  const handleMarkWon = (lead) => {
+    setWonLostModal({ open: true, type: 'won', lead });
   };
 
-  const handleMarkLost = async (lead) => {
-    if (!window.confirm(`Mark lead for ${lead.clientName} as Lost?`)) return;
+  const handleMarkLost = (lead) => {
+    setWonLostModal({ open: true, type: 'lost', lead });
+  };
+
+  const handleWonLostConfirm = async (payload) => {
+    const { lead, type } = wonLostModal;
+    setWonLostLoading(true);
     try {
-      await api.post(`/leads/${lead._id}/lost`);
-      fetchLeads();
+      if (type === 'won') {
+        const res = await api.post(`/leads/${lead._id}/won`, payload);
+        setWonLostModal({ open: false, type: 'won', lead: null });
+        if (res.data.clientCreated) {
+          setWonNotice({
+            show: true,
+            clientName: res.data.client?.firstName + ' ' + res.data.client?.lastName,
+            clientId: res.data.client?._id,
+            leadId: lead._id,
+          });
+        } else {
+          navigate(`/policies/register/${lead._id}`);
+        }
+      } else {
+        await api.post(`/leads/${lead._id}/lost`, payload);
+        setWonLostModal({ open: false, type: 'lost', lead: null });
+        fetchLeads();
+      }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to mark Lost');
+      alert(err.response?.data?.message || `Failed to mark ${type}`);
+    } finally {
+      setWonLostLoading(false);
     }
   };
 
@@ -147,6 +159,16 @@ export default function Leads() {
         open={showQuickLead}
         onClose={() => { setShowQuickLead(false); fetchLeads(); }}
         loggedInUser={user}
+      />
+
+      {/* Won / Lost Modal */}
+      <WonLostModal
+        open={wonLostModal.open}
+        type={wonLostModal.type}
+        leadName={wonLostModal.lead?.clientName}
+        onClose={() => setWonLostModal({ open: false, type: 'won', lead: null })}
+        onConfirm={handleWonLostConfirm}
+        loading={wonLostLoading}
       />
 
       {/* Won — Client Auto-Created Notice */}

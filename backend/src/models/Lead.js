@@ -51,6 +51,16 @@ const leadSchema = new Schema(
     wonAt: { type: Date, default: null },
     lostAt: { type: Date, default: null },
     policyRegistered: { type: Boolean, default: false },
+    // Won/Lost checklist + quotes (saved when lead is marked Won or Lost)
+    quotes: [{
+      insurer:  { type: String, default: '' },
+      premium:  { type: Number, default: 0 },
+      currency: { type: String, default: 'CAD' },
+      remarks:  { type: String, default: '' },
+      _id: false,
+    }],
+    checklist: { type: Object, default: {} },   // { app_risk: { status, reason }, ... }
+    lossReason: { type: String, default: '' },
     activities: [activitySchema],
   },
   { timestamps: true }
