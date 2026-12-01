@@ -291,6 +291,7 @@ export default function LeadProfile() {
         open={wonLostModal.open}
         type={wonLostModal.type}
         leadName={lead?.clientName}
+        producerId={lead?.assignedProducer?._id || lead?.assignedProducer}
         onClose={() => setWonLostModal({ open: false, type: 'won' })}
         onConfirm={handleWonLostConfirm}
         loading={wonLostLoading}

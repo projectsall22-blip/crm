@@ -121,6 +121,7 @@ export default function LeadKanban() {
         open={wonLostModal.open}
         type={wonLostModal.type}
         leadName={wonLostModal.lead?.clientName}
+        producerId={wonLostModal.lead?.assignedProducer?._id || wonLostModal.lead?.assignedProducer}
         onClose={() => setWonLostModal({ open: false, type: 'won', lead: null })}
         onConfirm={handleWonLostConfirm}
         loading={wonLostLoading}

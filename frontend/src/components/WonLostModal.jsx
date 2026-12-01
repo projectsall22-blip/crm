@@ -11,11 +11,12 @@
  *
  * On submit → calls the parent-supplied onConfirm(payload) handler.
  */
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Trophy, ThumbsDown, Plus, Trash2, CheckCircle2,
-  AlertTriangle, X, ChevronDown, ChevronUp, Building2,
+  AlertTriangle, X, ChevronDown, ChevronUp, Building2, Loader2,
 } from 'lucide-react';
+import api from '../services/api.js';
 
 /* ── Checklist items ─────────────────────────────────────────── */
 const CHECKLIST_ITEMS = [
@@ -54,8 +55,29 @@ const CHECKLIST_ITEMS = [
 const EMPTY_QUOTE = () => ({ insurer: '', premium: '', currency: 'CAD', remarks: '' });
 const EMPTY_CHECK = () => ({ status: '', reason: '' });
 
-export default function WonLostModal({ open, type, leadName, onClose, onConfirm, loading }) {
+export default function WonLostModal({ open, type, leadName, producerId, onClose, onConfirm, loading }) {
   const isWon = type === 'won';
+
+  /* ── Fetch producer settings ──────────────────────────────── */
+  const [settings, setSettings] = useState({
+    wonQuotesRequired:    true,
+    wonChecklistRequired: true,
+    lostQuotesRequired:   true,
+  });
+  const [settingsLoading, setSettingsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open || !producerId) return;
+    setSettingsLoading(true);
+    api.get(`/lead-settings/producer/${producerId}`)
+      .then((r) => setSettings(r.data.settings || {}))
+      .catch(() => {}) // silently use defaults on error
+      .finally(() => setSettingsLoading(false));
+  }, [open, producerId]);
+
+  // Derived: is a section required for this producer+type?
+  const quotesRequired    = isWon ? settings.wonQuotesRequired    : settings.lostQuotesRequired;
+  const checklistRequired = isWon ? settings.wonChecklistRequired : false; // checklist only for Won
 
   /* ── Quotes state ─────────────────────────────────────────── */
   const [quotes, setQuotes]       = useState([EMPTY_QUOTE(), EMPTY_QUOTE()]);
@@ -94,14 +116,16 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
   const validate = () => {
     const errs = {};
 
-    // Quotes — first 2 mandatory
-    quotes.slice(0, 2).forEach((q, i) => {
-      if (!q.insurer.trim()) errs[`q${i}_insurer`] = 'Insurer required';
-      if (!q.premium.toString().trim()) errs[`q${i}_premium`] = 'Premium required';
-    });
+    // Quotes — only validate mandatory fields if quotes are required
+    if (quotesRequired) {
+      quotes.slice(0, 2).forEach((q, i) => {
+        if (!q.insurer.trim()) errs[`q${i}_insurer`] = 'Insurer required';
+        if (!q.premium.toString().trim()) errs[`q${i}_premium`] = 'Premium required';
+      });
+    }
 
-    // Checklist — only validate for Won
-    if (isWon) {
+    // Checklist — only validate for Won + if checklistRequired
+    if (isWon && checklistRequired) {
       CHECKLIST_ITEMS.forEach((c) => {
         const item = checkItems[c.id];
         if (!item.status) {
@@ -154,12 +178,23 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
 
         <div className="px-6 py-5 space-y-7 max-h-[75vh] overflow-y-auto">
 
+          {/* Settings loading indicator */}
+          {settingsLoading && (
+            <div className="flex items-center gap-2 text-sm text-indigo-600 bg-indigo-50 rounded-xl px-4 py-2.5">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              Loading requirements for this producer…
+            </div>
+          )}
+
           {/* ══ SECTION 1: QUOTES ══════════════════════════════════ */}
           <div>
             <div className="flex items-center gap-2 mb-4">
               <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">1</div>
               <h3 className="font-bold text-gray-900">Quotes</h3>
-              <span className="text-xs text-red-500 font-medium">* First 2 mandatory</span>
+              {quotesRequired
+                ? <span className="text-xs text-red-500 font-medium">* First 2 mandatory</span>
+                : <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full font-medium">Optional</span>
+              }
             </div>
 
             <div className="space-y-4">
@@ -167,7 +202,7 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
                 <div key={i} className={`rounded-xl border-2 p-4 relative ${i < 2 ? 'border-indigo-200 bg-indigo-50/40' : 'border-gray-200 bg-gray-50/40'}`}>
                   <div className="flex items-center justify-between mb-3">
                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${i < 2 ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-200 text-gray-600'}`}>
-                      Quote {i + 1} {i < 2 ? '(Required)' : '(Optional)'}
+                      Quote {i + 1} {i < 2 ? (quotesRequired ? '(Required)' : '(Optional)') : '(Optional)'}
                     </span>
                     {i >= 2 && (
                       <button onClick={() => removeQuote(i)}
@@ -247,7 +282,10 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
             <div className="flex items-center gap-2 mb-4">
               <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center text-xs font-bold">2</div>
               <h3 className="font-bold text-gray-900">Application & Risk Review Checklist</h3>
-              <span className="text-xs text-red-500 font-medium">* All required</span>
+              {checklistRequired
+                ? <span className="text-xs text-red-500 font-medium">* All required</span>
+                : <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full font-medium">Optional</span>
+              }
             </div>
 
             <div className="space-y-3">
@@ -373,7 +411,7 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
         {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between gap-3">
           <div className="text-xs text-gray-400">
-            {isWon
+            {isWon && checklistRequired
               ? `${Object.values(checkItems).filter((c) => c.status === 'Done').length}/${CHECKLIST_ITEMS.length} checklist items done`
               : `${quotes.filter((q) => q.insurer && q.premium).length} quote(s) added`
             }
