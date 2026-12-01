@@ -100,15 +100,17 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
       if (!q.premium.toString().trim()) errs[`q${i}_premium`] = 'Premium required';
     });
 
-    // Checklist — all items must have a status
-    CHECKLIST_ITEMS.forEach((c) => {
-      const item = checkItems[c.id];
-      if (!item.status) {
-        errs[`check_${c.id}`] = 'Please select Done, N/A, or Exception';
-      } else if ((item.status === 'N/A' || item.status === 'Exception') && !item.reason.trim()) {
-        errs[`reason_${c.id}`] = 'Reason required for N/A / Exception';
-      }
-    });
+    // Checklist — only validate for Won
+    if (isWon) {
+      CHECKLIST_ITEMS.forEach((c) => {
+        const item = checkItems[c.id];
+        if (!item.status) {
+          errs[`check_${c.id}`] = 'Please select Done, N/A, or Exception';
+        } else if ((item.status === 'N/A' || item.status === 'Exception') && !item.reason.trim()) {
+          errs[`reason_${c.id}`] = 'Reason required for N/A / Exception';
+        }
+      });
+    }
 
     // Lost reason mandatory
     if (!isWon && !lossReason.trim()) errs.lossReason = 'Please provide a reason for marking this lead as lost';
@@ -239,7 +241,8 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
             </div>
           </div>
 
-          {/* ══ SECTION 2: CHECKLIST ════════════════════════════════ */}
+          {/* ══ SECTION 2: CHECKLIST — Only for Won ════════════════ */}
+          {isWon && (
           <div>
             <div className="flex items-center gap-2 mb-4">
               <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center text-xs font-bold">2</div>
@@ -345,12 +348,13 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
               })}
             </div>
           </div>
+          )} {/* end isWon checklist */}
 
           {/* ══ LOSS REASON (Lost only) ══════════════════════════════ */}
           {!isWon && (
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center text-xs font-bold">3</div>
+                <div className="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center text-xs font-bold">2</div>
                 <h3 className="font-bold text-gray-900">Reason for Loss</h3>
                 <span className="text-xs text-red-500 font-medium">* Required</span>
               </div>
@@ -369,7 +373,10 @@ export default function WonLostModal({ open, type, leadName, onClose, onConfirm,
         {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between gap-3">
           <div className="text-xs text-gray-400">
-            {Object.values(checkItems).filter((c) => c.status === 'Done').length}/{CHECKLIST_ITEMS.length} checklist items done
+            {isWon
+              ? `${Object.values(checkItems).filter((c) => c.status === 'Done').length}/${CHECKLIST_ITEMS.length} checklist items done`
+              : `${quotes.filter((q) => q.insurer && q.premium).length} quote(s) added`
+            }
           </div>
           <div className="flex gap-3">
             <button onClick={() => { reset(); onClose(); }} className="btn-secondary">Cancel</button>
