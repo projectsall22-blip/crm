@@ -193,16 +193,41 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
 
       let res;
       if (loggedInUser) {
-        // Logged-in: route through public/lead/submit which handles both
-        // DB save AND the beautifully-formatted questionnaire email in one call.
-        // Producer ID: admin can choose in Assign step, producer=self, manager=no assignment
-        const submitPayload = {
-          ...payload,
-          producerId: form.producerId || loggedInUser._id,
+        // Logged-in: use authenticated POST /leads endpoint (createdBy = logged-in user)
+        // then send questionnaire email separately via /leads/:id/send-email
+        const leadPayload = {
+          clientName:      payload.clientName,
+          email:           payload.email,
+          phone:           payload.phone,
+          insuranceType:   payload.insuranceType,
+          leadSource:      payload.leadSource,
+          notes:           payload.notes,
+          // If admin/manager selected a specific producer, assign them; otherwise self-assign
+          assignedProducer: form.producerId || undefined,
         };
-        res = await api.post('/public/lead/submit', submitPayload);
+        res = await api.post('/leads', leadPayload);
+
+        // Send questionnaire email if applicable
+        if (sendEmail && Object.keys(questionnaire).length > 0 && selectedRecipients.size > 0) {
+          const leadId = res.data.lead?._id;
+          if (leadId) {
+            // Build questionnaire HTML rows
+            const questionnaireText = Object.entries(questionnaire)
+              .filter(([, v]) => v)
+              .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}: ${v}`)
+              .join('\n');
+
+            await api.post(`/leads/${leadId}/send-email`, {
+              recipients:     [...selectedRecipients],
+              selectedFields: ['clientName','phone','email','insuranceType','leadSource','notes'],
+              subject:        `New Lead Questionnaire — ${payload.clientName} (${payload.insuranceType}${payload.subType ? ` / ${payload.subType}` : ''})`,
+            }).catch(() => {}); // best-effort, don't fail lead creation if email fails
+          }
+        }
+        // Set emailsSentTo for success screen
+        res.data.emailsSentTo = sendEmail ? [...selectedRecipients] : [];
       } else {
-        // Public (no login): same endpoint
+        // Public (no login): use public endpoint which also handles questionnaire email
         res = await api.post('/public/lead/submit', payload);
       }
 

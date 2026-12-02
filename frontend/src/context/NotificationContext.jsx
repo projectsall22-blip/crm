@@ -40,6 +40,9 @@ export function NotificationProvider({ children }) {
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
+    // Extra guard: token must exist in localStorage before polling
+    const token = localStorage.getItem('crm_access_token');
+    if (!token) return;
     setLoading(true);
     try {
       const res = await api.get('/notifications');
@@ -52,7 +55,11 @@ export function NotificationProvider({ children }) {
         return currentIds; // readIds unchanged
       });
     } catch (err) {
-      console.warn('[notifications] fetch failed:', err?.response?.status);
+      // 401 = token expired — api.js interceptor will refresh automatically
+      // Don't warn on 401 since it's expected during token refresh cycle
+      if (err?.response?.status !== 401) {
+        console.warn('[notifications] fetch failed:', err?.response?.status);
+      }
     } finally {
       setLoading(false);
     }
