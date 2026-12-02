@@ -247,10 +247,7 @@ export default function Login() {
             <div className="absolute bottom-0 left-0 opacity-10 pointer-events-none select-none text-[140px] leading-none rotate-180">🌿</div>
 
             <div className="relative flex items-center gap-3 z-10">
-              <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center
-                              justify-center font-bold text-white text-xs border border-white/30">
-                OR
-              </div>
+              <img src="/logo.png" alt="Oracle RMS" className="w-9 h-9 rounded-xl object-contain bg-white/10 p-0.5" />
               <span className="text-white font-semibold text-sm tracking-wide">Oracle RMS London North</span>
             </div>
 
@@ -267,7 +264,7 @@ export default function Login() {
             {/* Mobile logo */}
             <div className="lg:hidden flex items-center justify-between mb-8">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-700 flex items-center justify-center text-white font-bold text-xs">OR</div>
+                <img src="/logo.png" alt="Oracle RMS" className="w-8 h-8 rounded-xl object-contain" />
                 <span className="font-semibold text-gray-800 text-sm">Oracle RMS</span>
               </div>
               <button

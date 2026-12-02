@@ -45,7 +45,7 @@ export default function Sidebar({ open, onClose }) {
           ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         <div className="sidebar-logo shrink-0">
-          <div className="sidebar-logo-icon">OR</div>
+          <img src="/logo.png" alt="Oracle RMS" className="w-9 h-9 rounded-lg object-contain bg-white/10 p-0.5" />
           <div>
             <p className="sidebar-logo-text leading-tight">Oracle RMS</p>
             <p className="text-[10px] text-indigo-400 leading-tight">London North</p>
