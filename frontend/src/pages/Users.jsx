@@ -70,8 +70,8 @@ function ProducerSettingsModal({ producer, onClose }) {
   if (!producer) return null;
 
   return (
-    <Modal open={!!producer} onClose={onClose} title="Lead Requirements" size="sm">
-      <div className="space-y-1">
+    <Modal open={!!producer} onClose={onClose} title="Lead Requirements" size="md">
+      <div className="space-y-3">
         {/* Producer info */}
         <div className="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 border border-indigo-100 mb-4">
           <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm">

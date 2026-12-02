@@ -135,11 +135,10 @@ export function Modal({ open, onClose, title, children, size = 'md' }) {
     <div
       className="modal-backdrop"
       onClick={onClose}
-      style={{ WebkitBackdropFilter: 'blur(3px)' }}
     >
       <div
         className={`modal-box ${sizes[size] || sizes.md}`}
-        style={{ width: '100%' }}
+        style={{ maxHeight: '90vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
