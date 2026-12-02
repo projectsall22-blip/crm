@@ -473,8 +473,9 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    background: rgba(10, 14, 28, .50);
+    background: rgba(10, 14, 28, .55);
     backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
   }
 
   .modal-box {
@@ -482,9 +483,13 @@
     border-radius: var(--radius-xl);
     border: 1px solid var(--color-border);
     width: 100%;
+    /* max-width controlled by Tailwind max-w-* classes on the element */
     max-height: 92vh;
     overflow-y: auto;
-    box-shadow: 0 20px 50px -10px rgba(0,0,0,.18), 0 8px 20px -8px rgba(0,0,0,.12);
+    box-shadow: 0 20px 50px -10px rgba(0,0,0,.20), 0 8px 20px -8px rgba(0,0,0,.12);
+    /* Ensure modal appears above backdrop */
+    position: relative;
+    z-index: 51;
   }
 
   .modal-header {

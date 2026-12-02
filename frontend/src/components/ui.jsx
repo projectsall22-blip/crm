@@ -125,11 +125,21 @@ Textarea.displayName = 'Textarea';
 ───────────────────────────────────────────────────────────── */
 export function Modal({ open, onClose, title, children, size = 'md' }) {
   if (!open) return null;
-  const sizes = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+  const sizes = {
+    sm: 'max-w-md',
+    md: 'max-w-lg',
+    lg: 'max-w-2xl',
+    xl: 'max-w-4xl',
+  };
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      style={{ WebkitBackdropFilter: 'blur(3px)' }}
+    >
       <div
-        className={`modal-box ${sizes[size]}`}
+        className={`modal-box ${sizes[size] || sizes.md}`}
+        style={{ width: '100%' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
