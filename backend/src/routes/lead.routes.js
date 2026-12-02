@@ -18,6 +18,7 @@ import {
   getLeadStats,
   getLeadEmailLogs,
   sendLeadEmail,
+  sendQuestionnaireEmail,
 } from '../controllers/lead.controller.js';
 
 const router = Router();
@@ -46,5 +47,6 @@ router.post('/:id/followup', [body('note').optional().isString(), body('nextFoll
 // Email
 router.get('/:id/email-logs', getLeadEmailLogs);
 router.post('/:id/send-email', sendLeadEmail);
+router.post('/:id/send-questionnaire', sendQuestionnaireEmail);
 
 export default router;

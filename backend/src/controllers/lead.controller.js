@@ -21,7 +21,6 @@ import EmailTemplate from '../models/EmailTemplate.js';
 import EmailRecipient from '../models/EmailRecipient.js';
 import User from '../models/User.js';
 import { sendRawEmail, makeDeduplicationKey } from '../services/emailService.js';
-
 export const createLeadValidation = [
   body('clientName').trim().notEmpty().withMessage('Client name is required'),
   body('clientId').optional().isMongoId(),
@@ -599,6 +598,99 @@ export const sendLeadEmail = asyncHandler(async (req, res) => {
   const emailNotification = req.body;
   const result = await sendSelectiveLeadEmail(lead, emailNotification, req.user);
   res.json({ message: result.message, emailLog: result.emailLog });
+});
+
+// POST /leads/:id/send-questionnaire
+// Sends a beautifully formatted questionnaire email (like public flow)
+export const sendQuestionnaireEmail = asyncHandler(async (req, res) => {
+  const lead = await Lead.findById(req.params.id)
+    .populate('assignedProducer', 'firstName lastName email');
+  assertLeadOwnership(req, lead);
+
+  const { recipients = [], questionnaire = {}, subType = '' } = req.body;
+
+  if (!recipients.length) {
+    return res.json({ message: 'No recipients — email not sent.' });
+  }
+
+  // Resolve all recipient email addresses (same logic as resolveManualRecipients)
+  const toAddresses = new Set();
+  for (const r of recipients) {
+    if (!r) continue;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.trim())) {
+      toAddresses.add(r.trim().toLowerCase());
+    } else if (r === 'admin') {
+      const admins = await User.find({ role: 'admin', isActive: true }).select('email');
+      admins.forEach((a) => a.email && toAddresses.add(a.email.toLowerCase()));
+    } else if (r === 'manager') {
+      const managers = await User.find({ role: 'manager', isActive: true }).select('email');
+      managers.forEach((m) => m.email && toAddresses.add(m.email.toLowerCase()));
+    } else if (typeof r === 'string' && r.length === 24) {
+      const user = await User.findById(r).select('email');
+      if (user?.email) toAddresses.add(user.email.toLowerCase());
+    }
+  }
+
+  const toList = [...toAddresses];
+  if (!toList.length) return res.json({ message: 'No valid recipient addresses found.' });
+
+  // Build questionnaire rows
+  const escHtml = (s = '') => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const rows = Object.entries(questionnaire)
+    .map(([key, value], idx) => {
+      if (!value) return null;
+      const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
+      const bg = idx % 2 === 0 ? '#F9FAFB' : '#EEF2FF';
+      return `<tr style="background:${bg};"><td style="padding:9px 16px;font-weight:600;color:#374151;border-bottom:1px solid #E5E7EB;">${escHtml(label)}</td><td style="padding:9px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(String(value))}</td></tr>`;
+    })
+    .filter(Boolean).join('');
+
+  const producerName = lead.assignedProducer
+    ? `${lead.assignedProducer.firstName} ${lead.assignedProducer.lastName}`
+    : req.user.firstName + ' ' + req.user.lastName;
+
+  const html = `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:640px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;box-shadow:0 4px 24px rgba(30,27,75,.10);">
+    <div style="background:linear-gradient(135deg,#2E2A7E 0%,#4F46E5 60%,#7C3AED 100%);padding:28px 32px;">
+      <p style="margin:0 0 4px;color:#A5B4FC;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;">Oracle RMS · London North</p>
+      <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">New Lead Intake</h1>
+      <p style="margin:6px 0 0;color:#C7D2FE;font-size:13px;">Questionnaire submitted — <strong style="color:#fff;">not stored</strong> in CRM</p>
+    </div>
+    <div style="padding:24px 32px 0;">
+      <p style="margin:0 0 12px;font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.08em;">Client Details</p>
+      <table style="width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1px solid #E5E7EB;font-size:14px;">
+        <tr style="background:#EEF2FF;"><td style="padding:10px 16px;font-weight:700;color:#374151;width:38%;border-bottom:1px solid #E5E7EB;">Client Name</td><td style="padding:10px 16px;color:#111827;font-weight:600;border-bottom:1px solid #E5E7EB;">${escHtml(lead.clientName)}</td></tr>
+        <tr style="background:#F9FAFB;"><td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Phone</td><td style="padding:10px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(lead.phone || '—')}</td></tr>
+        <tr style="background:#EEF2FF;"><td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Email</td><td style="padding:10px 16px;color:#111827;border-bottom:1px solid #E5E7EB;">${escHtml(lead.email || '—')}</td></tr>
+        <tr style="background:#F9FAFB;"><td style="padding:10px 16px;font-weight:700;color:#374151;border-bottom:1px solid #E5E7EB;">Insurance Type</td><td style="padding:10px 16px;color:#111827;font-weight:600;border-bottom:1px solid #E5E7EB;">${escHtml(lead.insuranceType)}${subType ? `<span style="color:#6366F1;margin-left:6px;font-size:13px;">— ${escHtml(subType)}</span>` : ''}</td></tr>
+        <tr style="background:#EEF2FF;"><td style="padding:10px 16px;font-weight:700;color:#374151;">Assigned Producer</td><td style="padding:10px 16px;color:#111827;">${escHtml(producerName)}</td></tr>
+      </table>
+    </div>
+    ${rows ? `
+    <div style="padding:20px 32px 0;">
+      <p style="margin:0 0 12px;font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.08em;">Questionnaire Responses</p>
+      <table style="width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1px solid #E5E7EB;font-size:13px;">
+        <thead><tr style="background:#1E1B4B;"><th style="padding:9px 16px;text-align:left;color:#A5B4FC;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.08em;width:38%;">Field</th><th style="padding:9px 16px;text-align:left;color:#A5B4FC;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.08em;">Response</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>` : ''}
+    <div style="padding:20px 32px;margin-top:20px;border-top:1px solid #E5E7EB;background:#F9FAFB;">
+      <p style="font-size:11px;color:#9CA3AF;margin:0;"><strong style="color:#6B7280;">Lead ID:</strong> ${escHtml(lead.leadId)} &nbsp;·&nbsp; <strong style="color:#6B7280;">Submitted:</strong> ${new Date().toLocaleString('en-CA')} &nbsp;·&nbsp; Oracle RMS London North</p>
+    </div>
+  </div>
+</div>`;
+
+  try {
+    await sendRawEmail({
+      to: toList,
+      subject: `New Lead Questionnaire — ${lead.clientName} (${lead.insuranceType}${subType ? ` / ${subType}` : ''})`,
+      html,
+    });
+    res.json({ message: 'Questionnaire email sent.', sentTo: toList });
+  } catch (err) {
+    res.status(500).json({ message: `Email failed: ${err.message}` });
+  }
 });
 
 /**

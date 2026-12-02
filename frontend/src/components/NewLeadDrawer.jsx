@@ -66,8 +66,8 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   const [questionnaire, setQuestionnaire] = useState({});
   const [sendEmail, setSendEmail]         = useState(true);
 
-  // Email recipients
-  const [availableRecipients, setAvailableRecipients] = useState({ managers: [], admins: [] });
+  // Email recipients — also includes producers now
+  const [availableRecipients, setAvailableRecipients] = useState({ managers: [], admins: [], producers: [] });
   const [selectedRecipients, setSelectedRecipients]   = useState(new Set());
   const [customEmail, setCustomEmail]       = useState('');
   const [customEmailError, setCustomEmailError] = useState('');
@@ -103,6 +103,8 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
         producerName:  `${loggedInUser.firstName} ${loggedInUser.lastName}`,
         producerEmail: loggedInUser.email,
       }));
+      // Pre-select logged-in user's email as recipient
+      setSelectedRecipients(new Set([loggedInUser.email]));
     }
 
     // Public mode → fetch producers for producer selection step
@@ -211,17 +213,11 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
         if (sendEmail && Object.keys(questionnaire).length > 0 && selectedRecipients.size > 0) {
           const leadId = res.data.lead?._id;
           if (leadId) {
-            // Build questionnaire HTML rows
-            const questionnaireText = Object.entries(questionnaire)
-              .filter(([, v]) => v)
-              .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}: ${v}`)
-              .join('\n');
-
-            await api.post(`/leads/${leadId}/send-email`, {
-              recipients:     [...selectedRecipients],
-              selectedFields: ['clientName','phone','email','insuranceType','leadSource','notes'],
-              subject:        `New Lead Questionnaire — ${payload.clientName} (${payload.insuranceType}${payload.subType ? ` / ${payload.subType}` : ''})`,
-            }).catch(() => {}); // best-effort, don't fail lead creation if email fails
+            await api.post(`/leads/${leadId}/send-questionnaire`, {
+              recipients: [...selectedRecipients],
+              questionnaire,
+              subType: subType || '',
+            }).catch(() => {}); // best-effort
           }
         }
         // Set emailsSentTo for success screen
@@ -480,62 +476,64 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
 
                       {sendEmail && (
                         <>
-                          {/* Producer — shown only if one is set */}
-                          {form.producerEmail && (
+                          {/* Logged-in user — always pre-selected, shown at top */}
+                          {loggedInUser && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                                {loggedInUser?.role === 'producer' ? 'Your Email (Producer)' : 'Assigned Producer'}
+                                You ({loggedInUser.role})
                               </p>
                               <div className="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 border-2 border-indigo-300">
-                                <input type="checkbox" checked readOnly disabled
-                                  className="rounded border-indigo-400 text-indigo-600 w-4 h-4 cursor-not-allowed opacity-70" />
+                                <input type="checkbox"
+                                  checked={selectedRecipients.has(loggedInUser.email)}
+                                  onChange={(e) => {
+                                    const next = new Set(selectedRecipients);
+                                    e.target.checked ? next.add(loggedInUser.email) : next.delete(loggedInUser.email);
+                                    setSelectedRecipients(next);
+                                  }}
+                                  className="rounded border-indigo-400 text-indigo-600 w-4 h-4" />
                                 <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                  {loggedInUser.firstName?.[0]}{loggedInUser.lastName?.[0]}
+                                </div>
+                                <div>
+                                  <p className="text-sm font-semibold text-gray-800">{loggedInUser.firstName} {loggedInUser.lastName}</p>
+                                  <p className="text-xs text-gray-500">{loggedInUser.email}</p>
+                                </div>
+                                <span className="ml-auto text-xs bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded-full font-semibold capitalize">{loggedInUser.role}</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Assigned producer (if different from logged-in user) */}
+                          {form.producerEmail && form.producerEmail !== loggedInUser?.email && (
+                            <div>
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Assigned Producer</p>
+                              <label className="flex items-center gap-3 p-3 rounded-xl bg-white border border-gray-200 cursor-pointer hover:border-indigo-300 transition-colors">
+                                <input type="checkbox"
+                                  checked={selectedRecipients.has(form.producerEmail)}
+                                  onChange={(e) => {
+                                    const next = new Set(selectedRecipients);
+                                    e.target.checked ? next.add(form.producerEmail) : next.delete(form.producerEmail);
+                                    setSelectedRecipients(next);
+                                  }}
+                                  className="rounded border-gray-300 text-indigo-600 w-4 h-4" />
+                                <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
                                   {form.producerName.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                                 </div>
                                 <div>
                                   <p className="text-sm font-semibold text-gray-800">{form.producerName}</p>
                                   <p className="text-xs text-gray-500">{form.producerEmail}</p>
                                 </div>
-                                <span className="ml-auto text-xs bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded-full font-semibold">Always included</span>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Managers */}
-                          {availableRecipients.managers?.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Managers</p>
-                              <div className="space-y-2">
-                                {availableRecipients.managers.map((m) => (
-                                  <label key={m._id} className="flex items-center gap-3 p-3 rounded-xl bg-white border border-gray-200 cursor-pointer hover:border-indigo-300 transition-colors">
-                                    <input type="checkbox"
-                                      checked={selectedRecipients.has(m.email)}
-                                      onChange={(e) => {
-                                        const next = new Set(selectedRecipients);
-                                        e.target.checked ? next.add(m.email) : next.delete(m.email);
-                                        setSelectedRecipients(next);
-                                      }}
-                                      className="rounded border-gray-300 text-indigo-600 w-4 h-4" />
-                                    <div className="w-8 h-8 rounded-full bg-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                                      {m.firstName[0]}{m.lastName[0]}
-                                    </div>
-                                    <div>
-                                      <p className="text-sm font-semibold text-gray-800">{m.firstName} {m.lastName}</p>
-                                      <p className="text-xs text-gray-500">{m.email}</p>
-                                    </div>
-                                    <span className="ml-auto text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">Manager</span>
-                                  </label>
-                                ))}
-                              </div>
+                                <span className="ml-auto text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">Producer</span>
+                              </label>
                             </div>
                           )}
 
                           {/* Admins */}
-                          {availableRecipients.admins?.length > 0 && (
+                          {availableRecipients.admins?.filter(a => a.email !== loggedInUser?.email).length > 0 && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Admins</p>
                               <div className="space-y-2">
-                                {availableRecipients.admins.map((a) => (
+                                {availableRecipients.admins.filter(a => a.email !== loggedInUser?.email).map((a) => (
                                   <label key={a._id} className="flex items-center gap-3 p-3 rounded-xl bg-white border border-gray-200 cursor-pointer hover:border-indigo-300 transition-colors">
                                     <input type="checkbox"
                                       checked={selectedRecipients.has(a.email)}
@@ -559,6 +557,64 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
+                          {/* Managers */}
+                          {availableRecipients.managers?.filter(m => m.email !== loggedInUser?.email).length > 0 && (
+                            <div>
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Managers</p>
+                              <div className="space-y-2">
+                                {availableRecipients.managers.filter(m => m.email !== loggedInUser?.email).map((m) => (
+                                  <label key={m._id} className="flex items-center gap-3 p-3 rounded-xl bg-white border border-gray-200 cursor-pointer hover:border-indigo-300 transition-colors">
+                                    <input type="checkbox"
+                                      checked={selectedRecipients.has(m.email)}
+                                      onChange={(e) => {
+                                        const next = new Set(selectedRecipients);
+                                        e.target.checked ? next.add(m.email) : next.delete(m.email);
+                                        setSelectedRecipients(next);
+                                      }}
+                                      className="rounded border-gray-300 text-indigo-600 w-4 h-4" />
+                                    <div className="w-8 h-8 rounded-full bg-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                      {m.firstName[0]}{m.lastName[0]}
+                                    </div>
+                                    <div>
+                                      <p className="text-sm font-semibold text-gray-800">{m.firstName} {m.lastName}</p>
+                                      <p className="text-xs text-gray-500">{m.email}</p>
+                                    </div>
+                                    <span className="ml-auto text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">Manager</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Producers (other than assigned) */}
+                          {availableRecipients.producers?.filter(p => p.email !== form.producerEmail && p.email !== loggedInUser?.email).length > 0 && (
+                            <div>
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Other Producers</p>
+                              <div className="space-y-2">
+                                {availableRecipients.producers.filter(p => p.email !== form.producerEmail && p.email !== loggedInUser?.email).map((p) => (
+                                  <label key={p._id} className="flex items-center gap-3 p-3 rounded-xl bg-white border border-gray-200 cursor-pointer hover:border-indigo-300 transition-colors">
+                                    <input type="checkbox"
+                                      checked={selectedRecipients.has(p.email)}
+                                      onChange={(e) => {
+                                        const next = new Set(selectedRecipients);
+                                        e.target.checked ? next.add(p.email) : next.delete(p.email);
+                                        setSelectedRecipients(next);
+                                      }}
+                                      className="rounded border-gray-300 text-indigo-600 w-4 h-4" />
+                                    <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                      {p.firstName[0]}{p.lastName[0]}
+                                    </div>
+                                    <div>
+                                      <p className="text-sm font-semibold text-gray-800">{p.firstName} {p.lastName}</p>
+                                      <p className="text-xs text-gray-500">{p.email}</p>
+                                    </div>
+                                    <span className="ml-auto text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">Producer</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           {/* Custom email */}
                           <div>
                             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Add Custom Email</p>
@@ -576,8 +632,10 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                           {/* Show added custom emails */}
                           {[...selectedRecipients].filter((e) =>
                             e !== form.producerEmail &&
+                            e !== loggedInUser?.email &&
                             !availableRecipients.managers?.find((m) => m.email === e) &&
-                            !availableRecipients.admins?.find((a) => a.email === e)
+                            !availableRecipients.admins?.find((a) => a.email === e) &&
+                            !availableRecipients.producers?.find((p) => p.email === e)
                           ).map((e) => (
                             <div key={e} className="flex items-center gap-3 p-3 rounded-xl bg-white border border-dashed border-gray-300">
                               <div className="w-8 h-8 rounded-full bg-gray-400 text-white flex items-center justify-center font-bold text-xs shrink-0">@</div>

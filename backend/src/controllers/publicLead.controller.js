@@ -167,13 +167,14 @@ export const POLICY_TYPES = {
 };
 
 // GET /api/v1/public/lead/email-recipients
-// Returns all users (managers + admins) who can receive the questionnaire email
+// Returns ALL users (admins + managers + producers) for recipient selection
 export const getEmailRecipients = asyncHandler(async (req, res) => {
-  const [managers, admins] = await Promise.all([
-    User.find({ role: 'manager', isActive: true }).select('firstName lastName email role'),
-    User.find({ role: 'admin',   isActive: true }).select('firstName lastName email role'),
+  const [managers, admins, producers] = await Promise.all([
+    User.find({ role: 'manager',  isActive: true }).select('firstName lastName email role'),
+    User.find({ role: 'admin',    isActive: true }).select('firstName lastName email role'),
+    User.find({ role: 'producer', isActive: true }).select('firstName lastName email role'),
   ]);
-  res.json({ managers, admins });
+  res.json({ managers, admins, producers });
 });
 
 // GET /api/v1/public/lead/policy-types
