@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, UserCog, Edit2, Eye, EyeOff, Settings2, CheckCircle2, XCircle } from 'lucide-react';
 import api from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { Card, Spinner, EmptyState, Pagination, Modal, Input, Select } from '../components/ui.jsx';
 
 const ROLES = ['admin','manager','producer'];
@@ -185,8 +186,11 @@ export default function Users() {
   const [editing, setEditing]       = useState(null);
   const [saving, setSaving]         = useState(false);
   const [showPass, setShowPass]     = useState(false);
-  const [settingsProducer, setSettingsProducer] = useState(null); // producer whose settings are open
+  const [settingsProducer, setSettingsProducer] = useState(null);
   const [form, setForm] = useState({ firstName:'',lastName:'',email:'',password:'',role:'producer',phone:'',country:'',isActive:true });
+
+  // Get current logged-in user to hide self-deactivate
+  const { user: currentUser } = useAuth();
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -272,7 +276,8 @@ export default function Users() {
                             <Settings2 className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {u.isActive && (
+                        {/* Deactivate — hide for self and for other admins */}
+                        {u.isActive && u._id !== currentUser?._id && u.role !== 'admin' && (
                           <button onClick={() => handleDeactivate(u)} className="btn-danger py-1 px-2 text-xs">
                             Deactivate
                           </button>

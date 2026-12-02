@@ -30,6 +30,7 @@ router.get('/avatar/:filename', serveAvatar);
 router.put('/me/profile', [
   body('firstName').optional().trim().notEmpty().withMessage('First name cannot be empty'),
   body('lastName').optional().trim().notEmpty().withMessage('Last name cannot be empty'),
+  body('email').optional().isEmail().normalizeEmail().withMessage('Invalid email address'),
   body('phone').optional().isString(),
   body('country').optional().isString(),
 ], validate, updateMyProfile);

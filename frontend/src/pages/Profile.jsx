@@ -21,6 +21,7 @@ export default function Profile() {
   const [profile, setProfile] = useState({
     firstName: user?.firstName || '',
     lastName:  user?.lastName  || '',
+    email:     user?.email     || '',
     phone:     user?.phone     || '',
     country:   user?.country   || '',
   });
@@ -45,6 +46,7 @@ export default function Profile() {
     setProfile({
       firstName: user?.firstName || '',
       lastName:  user?.lastName  || '',
+      email:     user?.email     || '',
       phone:     user?.phone     || '',
       country:   user?.country   || '',
     });
@@ -63,7 +65,6 @@ export default function Profile() {
       setProfileError(err.response?.data?.message || 'Failed to update profile.');
     } finally { setProfileSaving(false); }
   };
-
   const handlePasswordChange = async (e) => {
     e.preventDefault();
     setPwError(''); setPwSuccess('');
@@ -172,9 +173,14 @@ export default function Profile() {
           </div>
 
           <Field label="Email Address" icon={<Mail className="w-4 h-4 text-gray-400" />}>
-            <input value={user?.email || ''} disabled
-              className="input pl-9 bg-gray-50 text-gray-400 cursor-not-allowed" />
-            <p className="text-xs text-gray-400 mt-1">Email cannot be changed here. Contact an admin.</p>
+            <input
+              type="email"
+              value={profile.email}
+              onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+              className="input pl-9"
+              placeholder="your@email.com"
+              required
+            />
           </Field>
 
           <div className="grid grid-cols-2 gap-4">

@@ -229,11 +229,18 @@ export const updateMyProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
   if (!user) throw notFoundErr('User not found');
 
-  const { firstName, lastName, phone, country } = req.body;
+  const { firstName, lastName, phone, country, email } = req.body;
   if (firstName !== undefined) user.firstName = firstName.trim();
   if (lastName  !== undefined) user.lastName  = lastName.trim();
   if (phone     !== undefined) user.phone     = phone;
   if (country   !== undefined) user.country   = country;
+
+  // Email update — check for duplicates
+  if (email !== undefined && email.toLowerCase() !== user.email) {
+    const existing = await User.findOne({ email: email.toLowerCase(), _id: { $ne: user._id } });
+    if (existing) throw badRequest('This email address is already in use by another account.');
+    user.email = email.toLowerCase().trim();
+  }
 
   await user.save();
 
