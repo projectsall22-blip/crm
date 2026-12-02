@@ -464,80 +464,59 @@
   .badge-secondary { @apply badge-gray;    }
   .badge-navy      { background: #EFF6FF; color: #1E3A8A; border: 1px solid #BFDBFE; }
 
-  /* ══ MODALS — Universal ════════════════════════════════ */
-  /*
-   * .crm-overlay  : the fixed backdrop (semi-transparent, centered flex)
-   * .crm-modal    : the white box that scrolls internally
-   * Used by ui.jsx Modal, WonLostModal, and any custom modal
-   */
-  .crm-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    background: rgba(0, 0, 0, 0.45);
-    overflow-y: auto;
-  }
-
-  .crm-modal {
-    position: relative;
-    z-index: 51;
-    background: #ffffff;
-    border-radius: 0.75rem;
-    border: 1px solid #E3E8EF;
-    width: 100%;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-    box-shadow: 0 20px 60px rgba(0,0,0,.18);
-    flex-shrink: 0;
-    margin: auto;
-  }
-
-  /* ══ MODALS (ui.jsx .modal-* aliases point to crm-overlay/crm-modal) ══ */
+  /* ══ MODALS ═════════════════════════════════════════════ */
+  .crm-overlay,
   .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    background: rgba(0, 0, 0, 0.45);
-    overflow-y: auto;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9000 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 1rem !important;
+    background: rgba(0, 0, 0, 0.42) !important;
+    overflow-y: auto !important;
   }
 
+  .crm-modal,
   .modal-box {
-    @apply crm-modal;
+    position: relative !important;
+    z-index: 9001 !important;
+    background: #ffffff !important;
+    border-radius: 0.75rem !important;
+    border: 1px solid #E3E8EF !important;
+    width: 100% !important;
+    max-height: calc(100vh - 2rem) !important;
+    overflow-y: auto !important;
+    box-shadow: 0 8px 40px rgba(0,0,0,.18) !important;
+    flex-shrink: 0 !important;
+    margin: auto !important;
   }
 
   .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid #EDF1F7;
-    position: sticky;
-    top: 0;
-    background: #ffffff;
-    z-index: 2;
-    border-radius: 0.75rem 0.75rem 0 0;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 1rem 1.25rem !important;
+    border-bottom: 1px solid #EDF1F7 !important;
+    position: sticky !important;
+    top: 0 !important;
+    background: #ffffff !important;
+    z-index: 2 !important;
   }
 
-  .modal-body   { padding: 1.25rem; }
+  .modal-body { padding: 1.25rem !important; }
 
   .modal-footer {
-    padding: 0.875rem 1.25rem;
-    border-top: 1px solid #EDF1F7;
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    position: sticky;
-    bottom: 0;
-    background: #ffffff;
-    z-index: 2;
+    padding: 0.875rem 1.25rem !important;
+    border-top: 1px solid #EDF1F7 !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    gap: 0.5rem !important;
+    position: sticky !important;
+    bottom: 0 !important;
+    background: #ffffff !important;
+    z-index: 2 !important;
   }
 
   /* ══ PAGINATION ══════════════════════════════════════════ */
