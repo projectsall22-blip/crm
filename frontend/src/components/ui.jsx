@@ -7,8 +7,8 @@ export function Card({ children, className = '', title, action }) {
   return (
     <div className={`card ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-          {title && <h3 className="text-sm font-semibold text-gray-700">{title}</h3>}
+        <div className="card-header">
+          {title && <p className="card-header-title">{title}</p>}
           {action}
         </div>
       )}
@@ -21,38 +21,63 @@ export function Card({ children, className = '', title, action }) {
    BADGE
 ───────────────────────────────────────────────────────────── */
 export function Badge({ children, color = 'gray' }) {
-  const colors = {
-    gray:   'bg-gray-100 text-gray-600',
-    blue:   'bg-blue-100 text-blue-700',
-    indigo: 'bg-indigo-100 text-indigo-700',
-    green:  'bg-emerald-100 text-emerald-700',
-    yellow: 'bg-amber-100 text-amber-700',
-    red:    'bg-red-100 text-red-700',
-    purple: 'bg-purple-100 text-purple-700',
-    slate:  'bg-slate-100 text-slate-600',
-    navy:   'bg-indigo-100 text-indigo-700',
+  const map = {
+    gray:   'badge-gray',
+    blue:   'badge-blue',
+    indigo: 'badge-indigo',
+    green:  'badge-green',
+    yellow: 'badge-amber',
+    amber:  'badge-amber',
+    red:    'badge-red',
+    purple: 'badge-purple',
+    slate:  'badge-gray',
+    navy:   'badge-navy',
+    teal:   'badge-teal',
+    orange: 'badge-orange',
   };
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${colors[color] || colors.gray}`}>
+    <span className={`badge ${map[color] || 'badge-gray'}`}>
       {children}
     </span>
   );
 }
 
-/* Status → color map */
+/* Status → badge color */
 const STATUS_COLORS = {
-  New: 'blue', Contacted: 'gray', 'Follow-up': 'yellow', Interested: 'purple',
-  'In Progress': 'yellow', Won: 'green', Lost: 'red', 'On Hold': 'gray',
-  Draft: 'gray', 'Policy Issuance Pending': 'yellow', Active: 'green',
-  'Expiring Soon': 'yellow', 'Renewal Pending': 'yellow', Cancelled: 'red',
-  Expired: 'red', 'Not Taken Up': 'red',
-  Unpaid: 'red', 'Partially Paid': 'yellow', Paid: 'green', Overdue: 'red',
-  'Refund Pending': 'yellow', Refunded: 'gray',
-  Estimated: 'gray', Pending: 'yellow', Approved: 'green',
-  Payable: 'blue', Reversed: 'red',
-  Renewed: 'green', Lapsed: 'red',
-  Inactive: 'red', Sent: 'green', Failed: 'red',
-  Retrying: 'yellow', Completed: 'green',
+  New:                     'blue',
+  Contacted:               'gray',
+  'Follow-up':             'yellow',
+  Interested:              'purple',
+  'In Progress':           'yellow',
+  Won:                     'green',
+  Lost:                    'red',
+  'On Hold':               'gray',
+  Draft:                   'gray',
+  'Policy Issuance Pending':'yellow',
+  Active:                  'green',
+  'Expiring Soon':         'orange',
+  'Renewal Pending':       'yellow',
+  Cancelled:               'red',
+  Expired:                 'red',
+  'Not Taken Up':          'red',
+  Unpaid:                  'red',
+  'Partially Paid':        'yellow',
+  Paid:                    'green',
+  Overdue:                 'red',
+  'Refund Pending':        'yellow',
+  Refunded:                'gray',
+  Estimated:               'gray',
+  Pending:                 'yellow',
+  Approved:                'green',
+  Payable:                 'blue',
+  Reversed:                'red',
+  Renewed:                 'green',
+  Lapsed:                  'red',
+  Inactive:                'red',
+  Sent:                    'green',
+  Failed:                  'red',
+  Retrying:                'yellow',
+  Completed:               'green',
 };
 
 export function StatusBadge({ status }) {
@@ -108,10 +133,11 @@ export function Modal({ open, onClose, title, children, size = 'md' }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h3 className="text-base font-semibold text-gray-800">{title}</h3>
+          <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-2xl leading-none font-light transition-colors"
+            className="text-slate-400 hover:text-slate-600 w-6 h-6 flex items-center
+                       justify-center rounded hover:bg-slate-100 transition-colors text-lg leading-none"
           >
             &times;
           </button>
@@ -129,23 +155,23 @@ export function Pagination({ page, pages, total, onChange }) {
   if (!total) return null;
   return (
     <div className="pagination">
-      <span>
-        Page {page} of {pages || 1} &nbsp;·&nbsp; {total} records
+      <span className="text-xs text-slate-500">
+        Page {page} of {pages || 1} · <span className="font-medium">{total.toLocaleString()}</span> records
       </span>
-      <div className="flex gap-1">
+      <div className="flex gap-1.5">
         <button
           disabled={page <= 1}
           onClick={() => onChange(page - 1)}
           className="pagination-btn"
         >
-          Prev
+          ← Prev
         </button>
         <button
           disabled={page >= pages}
           onClick={() => onChange(page + 1)}
           className="pagination-btn"
         >
-          Next
+          Next →
         </button>
       </div>
     </div>
@@ -160,13 +186,11 @@ export function EmptyState({ icon: Icon, title, message, action }) {
     <div className="empty-state">
       {Icon && (
         <div className="empty-state-icon">
-          <Icon className="w-7 h-7" />
+          <Icon className="w-5 h-5" />
         </div>
       )}
-      <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
-      {message && (
-        <p className="text-sm text-gray-400 mt-1 max-w-sm">{message}</p>
-      )}
+      <h3 className="text-sm font-semibold text-slate-600 mt-1">{title}</h3>
+      {message && <p className="text-xs text-slate-400 mt-1 max-w-xs">{message}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -176,21 +200,15 @@ export function EmptyState({ icon: Icon, title, message, action }) {
    SPINNER / LOADING
 ───────────────────────────────────────────────────────────── */
 export function Spinner({ className = '' }) {
-  return <div className={`spinner ${className}`} style={{ width: '1.25rem', height: '1.25rem' }} />;
+  return <div className={`spinner ${className}`} />;
 }
 
 export function LoadingScreen() {
   return (
-    <div
-      className="flex items-center justify-center h-screen"
-      style={{ background: '#F4F5FB' }}
-    >
+    <div className="flex items-center justify-center h-screen" style={{ background:'#F7F8FC' }}>
       <div className="text-center">
-        <div
-          className="spinner mx-auto mb-3"
-          style={{ width: '2.5rem', height: '2.5rem' }}
-        />
-        <p className="text-sm text-gray-400">Loading…</p>
+        <div className="spinner mx-auto mb-3" style={{ width:'2rem', height:'2rem' }} />
+        <p className="text-xs text-slate-400">Loading…</p>
       </div>
     </div>
   );
