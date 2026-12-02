@@ -155,9 +155,8 @@ export default function WonLostModal({ open, type, leadName, producerId, onClose
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto"
-      style={{ background: 'rgba(15,12,51,.5)', backdropFilter: 'blur(3px)' }}>
-      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl my-6 overflow-hidden">
+    <div className="crm-overlay" onClick={(e) => { if (e.target === e.currentTarget) { reset(); onClose(); } }}>
+      <div className="crm-modal w-full max-w-2xl" onClick={(e) => e.stopPropagation()}>
 
         {/* Header */}
         <div className={`px-6 py-5 flex items-start justify-between ${isWon ? 'bg-gradient-to-r from-emerald-600 to-emerald-500' : 'bg-gradient-to-r from-red-600 to-red-500'}`}>
@@ -176,7 +175,7 @@ export default function WonLostModal({ open, type, leadName, producerId, onClose
           </button>
         </div>
 
-        <div className="px-6 py-5 space-y-7 max-h-[75vh] overflow-y-auto">
+        <div className="px-6 py-5 space-y-7 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 10rem)' }}>
 
           {/* Settings loading indicator */}
           {settingsLoading && (
@@ -409,7 +408,7 @@ export default function WonLostModal({ open, type, leadName, producerId, onClose
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-gray-100 bg-white sticky bottom-0 flex items-center justify-between gap-3">
           <div className="text-xs text-gray-400">
             {isWon && checklistRequired
               ? `${Object.values(checkItems).filter((c) => c.status === 'Done').length}/${CHECKLIST_ITEMS.length} checklist items done`
