@@ -358,22 +358,7 @@ export default function Login() {
                   </button>
                 </form>
 
-                {/* Demo buttons */}
-                <div className="mt-6">
-                  <p className="text-xs text-gray-400 text-center mb-3 flex items-center gap-2">
-                    <span className="flex-1 h-px bg-gray-100" />Demo Access<span className="flex-1 h-px bg-gray-100" />
-                  </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {['admin', 'manager', 'producer'].map((role) => (
-                      <button key={role} onClick={() => fillDemo(role)}
-                        className="py-2 rounded-xl text-xs font-semibold capitalize
-                                   bg-gray-50 hover:bg-indigo-50 text-gray-600 hover:text-indigo-700
-                                   border border-gray-200 hover:border-indigo-200 transition-all">
-                        {role}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {/* Demo buttons removed */}
 
                 <p className="hidden lg:block mt-5 text-xs text-gray-400 text-center">
                   New client inquiry?{' '}
