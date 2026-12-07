@@ -204,6 +204,7 @@ export default function Leads() {
                   <th>Premium</th>
                   <th>Priority</th>
                   <th>Status</th>
+                  <th>Producer</th>
                   <th>Owner</th>
                   <th>Actions</th>
                 </tr>
@@ -231,7 +232,16 @@ export default function Leads() {
                       <InlineStatusSelect lead={l} onUpdate={handleInlineUpdate} />
                     </td>
 
-                    {/* ── Owner ── */}
+                    {/* ── Producer ── */}
+                    <td>
+                      <span className="text-xs text-slate-600">
+                        {l.assignedProducer
+                          ? `${l.assignedProducer.firstName} ${l.assignedProducer.lastName}`
+                          : <span className="text-slate-300">—</span>}
+                      </span>
+                    </td>
+
+                    {/* ── Owner (createdBy) ── */}
                     <td>
                       <span className="text-xs text-slate-600">{getOwnerDisplay(l)}</span>
                     </td>
