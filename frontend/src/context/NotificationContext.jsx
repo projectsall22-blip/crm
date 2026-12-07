@@ -4,8 +4,8 @@ import { useAuth } from './AuthContext.jsx';
 
 const NotificationContext = createContext(null);
 
-const POLL_INTERVAL_MS  = 60_000;
-const MAX_STORED_IDS    = 500; // prune localStorage beyond this
+const POLL_INTERVAL_MS = 90_000;   // 90 seconds — less aggressive
+const MAX_STORED_IDS   = 300;      // keep localStorage small
 
 export function NotificationProvider({ children }) {
   const { isAuthenticated } = useAuth();
@@ -15,34 +15,37 @@ export function NotificationProvider({ children }) {
   const [loading, setLoading]             = useState(false);
   const [panelOpen, setPanelOpen]         = useState(false);
 
-  // Read state stored locally — prune if too large
   const [readIds, setReadIds] = useState(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('crm_notif_read') || '[]');
-      // Keep only the most recent MAX_STORED_IDS entries
-      const pruned = stored.slice(-MAX_STORED_IDS);
-      return new Set(pruned);
+      return new Set(stored.slice(-MAX_STORED_IDS));
     } catch { return new Set(); }
   });
 
-  const intervalRef = useRef(null);
+  const intervalRef      = useRef(null);
+  const isFetchingRef    = useRef(false); // prevent concurrent fetches
+  const visibilityRef    = useRef(!document.hidden);
 
   const saveReadIds = useCallback((ids) => {
-    const arr = [...ids].slice(-MAX_STORED_IDS); // prune on every save
-    try { localStorage.setItem('crm_notif_read', JSON.stringify(arr)); } catch {}
+    try {
+      localStorage.setItem('crm_notif_read', JSON.stringify([...ids].slice(-MAX_STORED_IDS)));
+    } catch {}
   }, []);
 
   const applyReadState = useCallback((items, currentReadIds) => {
     const withRead = items.map((n) => ({ ...n, read: currentReadIds.has(n.id) }));
-    const count    = withRead.filter((n) => !n.read).length;
-    return { withRead, count };
+    return { withRead, count: withRead.filter((n) => !n.read).length };
   }, []);
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
-    // Extra guard: token must exist in localStorage before polling
+    if (isFetchingRef.current) return;        // skip if already in flight
+    if (!visibilityRef.current) return;       // skip if tab/app is hidden
+
     const token = localStorage.getItem('crm_access_token');
     if (!token) return;
+
+    isFetchingRef.current = true;
     setLoading(true);
     try {
       const res = await api.get('/notifications');
@@ -52,19 +55,32 @@ export function NotificationProvider({ children }) {
         setNotifications(withRead);
         setSummary(sum);
         setUnreadCount(count);
-        return currentIds; // readIds unchanged
+        return currentIds;
       });
     } catch (err) {
-      // 401 = token expired — api.js interceptor will refresh automatically
-      // Don't warn on 401 since it's expected during token refresh cycle
       if (err?.response?.status !== 401) {
         console.warn('[notifications] fetch failed:', err?.response?.status);
       }
     } finally {
+      isFetchingRef.current = false;
       setLoading(false);
     }
   }, [isAuthenticated, applyReadState]);
 
+  // ── Poll only when tab/app is visible ────────────────────────
+  useEffect(() => {
+    const handleVisibility = () => {
+      visibilityRef.current = !document.hidden;
+      // Resume polling immediately when tab becomes visible again
+      if (!document.hidden && isAuthenticated) {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isAuthenticated, fetchNotifications]);
+
+  // ── Start / stop interval ─────────────────────────────────────
   useEffect(() => {
     if (!isAuthenticated) {
       setNotifications([]);
@@ -73,7 +89,10 @@ export function NotificationProvider({ children }) {
       return;
     }
     fetchNotifications();
-    intervalRef.current = setInterval(fetchNotifications, POLL_INTERVAL_MS);
+    intervalRef.current = setInterval(() => {
+      // Only fire when visible
+      if (!document.hidden) fetchNotifications();
+    }, POLL_INTERVAL_MS);
     return () => clearInterval(intervalRef.current);
   }, [isAuthenticated, fetchNotifications]);
 
@@ -103,7 +122,6 @@ export function NotificationProvider({ children }) {
   const closePanel  = useCallback(() => setPanelOpen(false), []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
 
-  // Auto-mark all read after panel open for 3 seconds
   useEffect(() => {
     if (!panelOpen) return;
     const t = setTimeout(() => markAllAsRead(), 3000);
