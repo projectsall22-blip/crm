@@ -42,30 +42,108 @@ function verifyOtpToken(token) {
 
 // ── Email sender ───────────────────────────────────────────────
 async function sendOtpEmail(user, otp) {
-  const html = `
-<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
-  <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E5E7EB;">
-    <div style="background:linear-gradient(135deg,#4338ca,#1e1b6e);padding:24px 28px;">
-      <p style="margin:0 0 2px;color:#A5B4FC;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;">Oracle RMS London North</p>
-      <h2 style="margin:0;color:#fff;font-size:20px;font-weight:700;">Login Verification</h2>
-    </div>
-    <div style="padding:28px;text-align:center;">
-      <p style="color:#374151;font-size:14px;margin:0 0 20px;">
-        Hi <strong>${user.firstName}</strong>, use the code below to complete your login.
-      </p>
-      <div style="display:inline-block;background:#EEF2FF;border:2px dashed #6366F1;border-radius:12px;padding:18px 40px;margin-bottom:20px;">
-        <span style="font-size:36px;font-weight:800;letter-spacing:10px;color:#1e1b6e;font-family:monospace;">
-          ${otp}
-        </span>
+  const digits = otp.split('');
+  const digitHtml = digits.map((d) => `
+    <td style="padding:0 4px;">
+      <div style="width:38px;height:48px;background:#F5F3FF;border:2px solid #C4B5FD;
+                  border-radius:10px;text-align:center;line-height:48px;
+                  font-size:24px;font-weight:800;color:#1E1B4B;font-family:monospace;">
+        ${d}
       </div>
-      <p style="color:#6B7280;font-size:13px;margin:0 0 6px;">This code expires in <strong>10 minutes</strong>.</p>
-      <p style="color:#9CA3AF;font-size:12px;margin:0;">If you did not attempt to log in, please ignore this email or contact your administrator.</p>
-    </div>
-    <div style="padding:14px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF;text-align:center;">
-      Oracle RMS London North · Private system · Authorised users only
-    </div>
-  </div>
-</div>`;
+    </td>`).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#F0F2FA;font-family:Inter,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F0F2FA;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0"
+             style="max-width:420px;background:#ffffff;border-radius:16px;
+                    overflow:hidden;border:1px solid #E0E5F0;
+                    box-shadow:0 4px 24px rgba(79,70,229,.10);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#1E1B4B 0%,#3730A3 50%,#4F46E5 100%);
+                     padding:24px 28px 20px;">
+            <table width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td>
+                  <div style="width:36px;height:36px;background:rgba(255,255,255,.15);
+                              border-radius:10px;text-align:center;line-height:36px;
+                              display:inline-block;vertical-align:middle;margin-right:10px;">
+                    <span style="color:#fff;font-size:14px;font-weight:800;">OR</span>
+                  </div>
+                  <span style="color:rgba(255,255,255,.9);font-size:13px;
+                               font-weight:600;vertical-align:middle;">Oracle RMS London North</span>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding-top:14px;">
+                  <p style="margin:0;color:rgba(255,255,255,.95);font-size:18px;font-weight:700;">
+                    Login Verification
+                  </p>
+                  <p style="margin:4px 0 0;color:rgba(165,180,252,.9);font-size:12px;">
+                    Two-factor authentication code
+                  </p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="padding:28px 28px 20px;text-align:center;">
+            <p style="margin:0 0 6px;color:#374151;font-size:14px;font-weight:500;">
+              Hi <strong style="color:#1E1B4B;">${user.firstName}</strong>,
+            </p>
+            <p style="margin:0 0 24px;color:#6B7280;font-size:13px;line-height:1.5;">
+              Use this code to complete your sign-in. It expires in <strong>10 minutes</strong>.
+            </p>
+
+            <!-- OTP digits -->
+            <table cellpadding="0" cellspacing="0" style="margin:0 auto 20px;">
+              <tr>${digitHtml}</tr>
+            </table>
+
+            <!-- Timer note -->
+            <div style="display:inline-block;background:#FEF3C7;border:1px solid #FDE68A;
+                        border-radius:8px;padding:6px 14px;margin-bottom:16px;">
+              <p style="margin:0;color:#92400E;font-size:12px;font-weight:600;">
+                ⏱ Expires in 10 minutes
+              </p>
+            </div>
+
+            <p style="margin:0;color:#9CA3AF;font-size:11px;line-height:1.6;">
+              If you didn't attempt to log in, ignore this email or<br>
+              contact your administrator immediately.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Divider -->
+        <tr>
+          <td style="padding:0 28px;">
+            <div style="height:1px;background:#F3F4F6;"></div>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="padding:14px 28px;text-align:center;">
+            <p style="margin:0;color:#9CA3AF;font-size:11px;">
+              Oracle RMS London North &nbsp;·&nbsp; Private system &nbsp;·&nbsp; Authorised users only
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 
   await sendRawEmail({
     to: user.email,
