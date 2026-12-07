@@ -3,12 +3,14 @@ import Client from '../models/Client.js';
 import Lead from '../models/Lead.js';
 import Policy from '../models/Policy.js';
 import Activity from '../models/Activity.js';
+import EmailLog from '../models/EmailLog.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { badRequest, notFoundErr, forbidden } from '../utils/errors.js';
 import validate from '../middleware/validate.js';
 import { paginateResults } from '../utils/pagination.js';
 import { ids } from '../utils/idGenerator.js';
 import logActivity from '../utils/activityLogger.js';
+import { sendRawEmail } from '../services/emailService.js';
 
 export const createClientValidation = [
   body('firstName').trim().notEmpty().withMessage('First name is required'),
@@ -295,4 +297,268 @@ export const deleteClient = asyncHandler(async (req, res) => {
   });
 
   res.json({ message: 'Client deactivated successfully' });
+});
+
+/* ═══════════════════════════════════════════════════════════
+   CLIENT EMAIL TEMPLATES — built-in one-click emails
+   These are the available quick-send email types.
+   Each has a pre-built HTML body with the client's name filled in.
+═══════════════════════════════════════════════════════════ */
+export const CLIENT_EMAIL_TEMPLATES = [
+  {
+    key:     'happy_birthday',
+    label:   '🎂 Happy Birthday',
+    subject: 'Happy Birthday, {{firstName}}! 🎉',
+    icon:    '🎂',
+    color:   'purple',
+    body: (client) => `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;">
+    <div style="background:linear-gradient(135deg,#7C3AED,#4F46E5);padding:32px 28px;text-align:center;">
+      <p style="font-size:48px;margin:0;">🎂</p>
+      <h1 style="margin:12px 0 4px;color:#fff;font-size:24px;font-weight:800;">Happy Birthday!</h1>
+      <p style="margin:0;color:rgba(255,255,255,.8);font-size:14px;">Wishing you a wonderful day</p>
+    </div>
+    <div style="padding:28px;text-align:center;">
+      <p style="font-size:16px;color:#374151;margin:0 0 16px;">
+        Dear <strong>${client.firstName}</strong>,
+      </p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 20px;">
+        On behalf of the entire team at <strong>Oracle RMS London North</strong>, we wish you a very
+        Happy Birthday! 🎉 May this special day bring you joy, good health, and happiness.
+      </p>
+      <p style="font-size:14px;color:#6B7280;margin:0 0 24px;">
+        We truly value your trust in us and look forward to continuing to serve you.
+      </p>
+      <div style="background:#F5F3FF;border-radius:12px;padding:16px;margin-bottom:20px;">
+        <p style="margin:0;font-size:13px;color:#7C3AED;font-weight:600;">
+          🎁 As our valued client, please reach out if you need any assistance with your insurance coverage.
+        </p>
+      </div>
+    </div>
+    <div style="padding:16px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;font-size:12px;color:#9CA3AF;">
+      Oracle RMS London North · With warm wishes on your special day
+    </div>
+  </div>
+</div>`,
+  },
+
+  {
+    key:     'policy_renewal_reminder',
+    label:   '🔄 Policy Renewal Reminder',
+    subject: 'Your Policy is Due for Renewal — Action Required',
+    icon:    '🔄',
+    color:   'amber',
+    body: (client) => `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;">
+    <div style="background:linear-gradient(135deg,#D97706,#F59E0B);padding:28px;text-align:center;">
+      <p style="font-size:40px;margin:0;">🔄</p>
+      <h1 style="margin:10px 0 4px;color:#fff;font-size:20px;font-weight:800;">Policy Renewal Reminder</h1>
+      <p style="margin:0;color:rgba(255,255,255,.85);font-size:13px;">Time to renew your coverage</p>
+    </div>
+    <div style="padding:28px;">
+      <p style="font-size:15px;color:#374151;margin:0 0 14px;">Dear <strong>${client.firstName}</strong>,</p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 16px;">
+        We wanted to remind you that your insurance policy is coming up for renewal.
+        To ensure you remain protected without any lapse in coverage, we recommend
+        initiating the renewal process as soon as possible.
+      </p>
+      <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:16px;margin-bottom:16px;">
+        <p style="margin:0;font-size:13px;color:#92400E;font-weight:600;">⚠️ Important: Gaps in coverage can leave you unprotected. Act now to avoid interruptions.</p>
+      </div>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 16px;">
+        Please contact your producer or reply to this email to discuss your renewal options.
+        We'll ensure you get the best coverage at the most competitive rate.
+      </p>
+    </div>
+    <div style="padding:16px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;font-size:12px;color:#9CA3AF;">
+      Oracle RMS London North · Your Trusted Insurance Partner
+    </div>
+  </div>
+</div>`,
+  },
+
+  {
+    key:     'season_greetings',
+    label:   '🎄 Season\'s Greetings',
+    subject: 'Season\'s Greetings from Oracle RMS London North',
+    icon:    '🎄',
+    color:   'green',
+    body: (client) => `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;">
+    <div style="background:linear-gradient(135deg,#059669,#10B981);padding:32px 28px;text-align:center;">
+      <p style="font-size:48px;margin:0;">🎄</p>
+      <h1 style="margin:12px 0 4px;color:#fff;font-size:22px;font-weight:800;">Season's Greetings!</h1>
+      <p style="margin:0;color:rgba(255,255,255,.85);font-size:13px;">Wishing you peace, joy and happiness</p>
+    </div>
+    <div style="padding:28px;text-align:center;">
+      <p style="font-size:15px;color:#374151;margin:0 0 14px;">Dear <strong>${client.firstName}</strong>,</p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 20px;">
+        As the holiday season approaches, we at <strong>Oracle RMS London North</strong> want to take
+        a moment to thank you for your continued trust and support throughout the year.
+      </p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 20px;">
+        May this festive season bring you and your loved ones joy, good health, and prosperity.
+        We look forward to serving you in the coming year! 🌟
+      </p>
+      <div style="background:#F0FDF4;border-radius:12px;padding:16px;margin-bottom:16px;">
+        <p style="margin:0;font-size:13px;color:#065F46;font-weight:600;">
+          🎁 Warm wishes from our entire team to you and your family!
+        </p>
+      </div>
+    </div>
+    <div style="padding:16px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;font-size:12px;color:#9CA3AF;">
+      Oracle RMS London North · Happy Holidays!
+    </div>
+  </div>
+</div>`,
+  },
+
+  {
+    key:     'new_year',
+    label:   '🎆 New Year Wishes',
+    subject: 'Happy New Year from Oracle RMS London North! 🎆',
+    icon:    '🎆',
+    color:   'blue',
+    body: (client) => `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;">
+    <div style="background:linear-gradient(135deg,#1D4ED8,#3B82F6);padding:32px 28px;text-align:center;">
+      <p style="font-size:48px;margin:0;">🎆</p>
+      <h1 style="margin:12px 0 4px;color:#fff;font-size:22px;font-weight:800;">Happy New Year!</h1>
+      <p style="margin:0;color:rgba(255,255,255,.85);font-size:13px;">Wishing you a prosperous year ahead</p>
+    </div>
+    <div style="padding:28px;text-align:center;">
+      <p style="font-size:15px;color:#374151;margin:0 0 14px;">Dear <strong>${client.firstName}</strong>,</p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 20px;">
+        As we step into the New Year, we want to wish you and your family health, happiness,
+        and success in all your endeavours. 🌟
+      </p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 20px;">
+        Thank you for being a valued client of <strong>Oracle RMS London North</strong>.
+        We are committed to providing you with the best insurance solutions in the year ahead.
+      </p>
+    </div>
+    <div style="padding:16px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;font-size:12px;color:#9CA3AF;">
+      Oracle RMS London North · Here's to a great year ahead!
+    </div>
+  </div>
+</div>`,
+  },
+
+  {
+    key:     'thank_you',
+    label:   '🙏 Thank You',
+    subject: 'Thank You for Choosing Oracle RMS London North',
+    icon:    '🙏',
+    color:   'indigo',
+    body: (client) => `
+<div style="font-family:Inter,Arial,sans-serif;background:#F4F5FB;padding:28px;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;">
+    <div style="background:linear-gradient(135deg,#2E2A7E,#4F46E5);padding:28px;text-align:center;">
+      <p style="font-size:40px;margin:0;">🙏</p>
+      <h1 style="margin:10px 0 4px;color:#fff;font-size:20px;font-weight:800;">Thank You!</h1>
+      <p style="margin:0;color:rgba(255,255,255,.8);font-size:13px;">We appreciate your trust in us</p>
+    </div>
+    <div style="padding:28px;">
+      <p style="font-size:15px;color:#374151;margin:0 0 14px;">Dear <strong>${client.firstName}</strong>,</p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 16px;">
+        We wanted to take a moment to sincerely thank you for choosing
+        <strong>Oracle RMS London North</strong> as your insurance partner.
+        Your trust means the world to us.
+      </p>
+      <p style="font-size:14px;color:#6B7280;line-height:1.7;margin:0 0 16px;">
+        We are committed to providing you with the best coverage and service.
+        If you have any questions or need any assistance, please don't hesitate to reach out.
+      </p>
+      <div style="background:#EEF2FF;border-radius:10px;padding:16px;margin-bottom:16px;">
+        <p style="margin:0;font-size:13px;color:#3730A3;font-weight:600;">
+          💙 Your satisfaction is our highest priority.
+        </p>
+      </div>
+    </div>
+    <div style="padding:16px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;font-size:12px;color:#9CA3AF;">
+      Oracle RMS London North · Always here for you
+    </div>
+  </div>
+</div>`,
+  },
+
+  {
+    key:     'custom',
+    label:   '✍️ Custom Message',
+    subject: '',
+    icon:    '✍️',
+    color:   'gray',
+    body:    () => '',
+  },
+];
+
+// GET /clients/:id/email-templates — list available quick-send templates
+export const listClientEmailTemplates = asyncHandler(async (req, res) => {
+  res.json({
+    templates: CLIENT_EMAIL_TEMPLATES.map(({ key, label, subject, icon, color }) => ({
+      key, label, subject, icon, color,
+    })),
+  });
+});
+
+// POST /clients/:id/send-email — one-click email to client
+export const sendClientEmail = asyncHandler(async (req, res) => {
+  const client = await Client.findById(req.params.id);
+  if (!client) throw notFoundErr('Client not found');
+  if (!client.email) throw badRequest('This client does not have an email address. Please add one first.');
+
+  const { templateKey, subject: customSubject, bodyHtml: customBody, additionalRecipients = [] } = req.body;
+
+  let subject, html;
+
+  if (templateKey === 'custom') {
+    if (!customSubject) throw badRequest('Subject is required for custom emails.');
+    subject = customSubject;
+    html    = customBody || `<p>Dear ${client.firstName},</p><p>${customSubject}</p>`;
+  } else {
+    const tpl = CLIENT_EMAIL_TEMPLATES.find((t) => t.key === templateKey);
+    if (!tpl) throw badRequest('Invalid template key.');
+    subject = tpl.subject.replace('{{firstName}}', client.firstName);
+    html    = tpl.body(client);
+  }
+
+  // Build recipient list — always client, optionally extra addresses
+  const toList = new Set([client.email]);
+  (additionalRecipients || []).forEach((e) => {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) toList.add(e.toLowerCase().trim());
+  });
+
+  try {
+    await sendRawEmail({ to: [...toList], subject, html });
+  } catch (err) {
+    throw badRequest(`Email sending failed: ${err.message}`);
+  }
+
+  // Log to EmailLog
+  await EmailLog.create({
+    logId:       ids.emailLog(),
+    clientId:    client._id,
+    sender:      req.user.email,
+    recipients:  [...toList],
+    subject,
+    bodyHtml:    html,
+    status:      'Sent',
+    triggerType: 'manual_send',
+    initiatedBy: req.user._id,
+  });
+
+  await logActivity({
+    type:        'email',
+    description: `Email "${subject}" sent to ${client.firstName} ${client.lastName}`,
+    entityType:  'client',
+    entityId:    client._id,
+    clientId:    client._id,
+    performedBy: req.user._id,
+  });
+
+  res.json({ message: `Email sent to ${client.email}`, sentTo: [...toList] });
 });

@@ -13,28 +13,23 @@ import {
   assignClient,
   checkDuplicates,
   deleteClient,
+  listClientEmailTemplates,
+  sendClientEmail,
 } from '../controllers/client.controller.js';
 
 const router = Router();
-
 router.use(protect);
 
 router.get('/', listClients);
 router.get('/duplicates/check', checkDuplicates);
 router.get('/:id', getClient);
-
+router.get('/:id/email-templates', listClientEmailTemplates);
+router.post('/:id/send-email', sendClientEmail);
 router.post('/', createClientValidation, validate, createClient);
 router.put('/:id', updateClientValidation, validate, updateClient);
-
-// Assign / reassign — admin only
-router.post(
-  '/:id/assign',
-  authorize('admin'),
+router.post('/:id/assign', authorize('admin'),
   [body('ownerProducerId').isMongoId().withMessage('A valid producer ID is required')],
-  validate,
-  assignClient
-);
-
+  validate, assignClient);
 router.delete('/:id', deleteClient);
 
 export default router;

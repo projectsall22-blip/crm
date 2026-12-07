@@ -1,12 +1,163 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, Target, FileText, FolderOpen, Activity, Mail, Edit2, Plus } from 'lucide-react';
+import { ArrowLeft, User, Target, FileText, FolderOpen, Activity, Mail, Edit2, Plus, Send, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Card, Badge, StatusBadge, Spinner, Modal, Input, Select } from '../components/ui.jsx';
 import CanadaAddressFields, { formatAddressString, parseAddressString } from '../components/CanadaAddressFields.jsx';
 
 const TABS = ['Details', 'Leads', 'Policies', 'Renewals', 'Documents', 'Activities', 'Email History'];
+
+/* ── Quick Email Panel ───────────────────────────────────────── */
+function QuickEmailPanel({ client, onClose, onSent }) {
+  const [templates, setTemplates]       = useState([]);
+  const [selected, setSelected]         = useState(null);
+  const [customSubject, setCustomSubject] = useState('');
+  const [customBody, setCustomBody]     = useState('');
+  const [sending, setSending]           = useState(false);
+  const [sent, setSent]                 = useState(false);
+  const [error, setError]               = useState('');
+
+  useEffect(() => {
+    api.get(`/clients/${client._id}/email-templates`)
+      .then((r) => setTemplates(r.data.templates || []))
+      .catch(() => {});
+  }, [client._id]);
+
+  const COLOR_MAP = {
+    purple: 'bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100',
+    amber:  'bg-amber-50  border-amber-200  text-amber-700  hover:bg-amber-100',
+    green:  'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100',
+    blue:   'bg-blue-50   border-blue-200   text-blue-700   hover:bg-blue-100',
+    indigo: 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100',
+    gray:   'bg-gray-50   border-gray-200   text-gray-700   hover:bg-gray-100',
+  };
+
+  const handleSend = async () => {
+    if (!selected) return;
+    if (selected === 'custom' && !customSubject.trim()) { setError('Please enter a subject.'); return; }
+    setSending(true); setError('');
+    try {
+      await api.post(`/clients/${client._id}/send-email`, {
+        templateKey:  selected,
+        subject:      customSubject || undefined,
+        bodyHtml:     customBody   || undefined,
+      });
+      setSent(true);
+      setTimeout(() => { onSent(); onClose(); }, 1800);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to send email.');
+    } finally { setSending(false); }
+  };
+
+  if (!client.email) {
+    return (
+      <div className="p-5 text-center space-y-3">
+        <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+        <p className="font-semibold text-gray-800">No email address</p>
+        <p className="text-sm text-gray-500">Please add an email address to this client first.</p>
+        <button onClick={onClose} className="btn-secondary">Close</button>
+      </div>
+    );
+  }
+
+  if (sent) {
+    return (
+      <div className="p-8 text-center space-y-3">
+        <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+        <p className="font-bold text-gray-800 text-lg">Email Sent!</p>
+        <p className="text-sm text-gray-500">Email delivered to <strong>{client.email}</strong></p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Client info */}
+      <div className="flex items-center gap-3 p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+        <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+          {client.firstName[0]}{(client.lastName || '')[0] || ''}
+        </div>
+        <div>
+          <p className="font-semibold text-gray-900 text-sm">{client.firstName} {client.lastName}</p>
+          <p className="text-xs text-indigo-600">{client.email}</p>
+        </div>
+      </div>
+
+      {/* Template grid */}
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+          Choose Email Type
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {templates.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => { setSelected(t.key); setError(''); }}
+              className={`p-3 rounded-xl border-2 text-left transition-all ${
+                selected === t.key
+                  ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100'
+                  : `border ${COLOR_MAP[t.color] || COLOR_MAP.gray}`
+              }`}
+            >
+              <span className="text-xl block mb-1">{t.icon}</span>
+              <p className="text-xs font-semibold leading-tight">{t.label.replace(/^.+ /, '')}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Custom message fields */}
+      {selected === 'custom' && (
+        <div className="space-y-3">
+          <div>
+            <label className="label">Subject *</label>
+            <input value={customSubject} onChange={(e) => setCustomSubject(e.target.value)}
+              className="input" placeholder="Enter email subject…" />
+          </div>
+          <div>
+            <label className="label">Message (optional)</label>
+            <textarea value={customBody} onChange={(e) => setCustomBody(e.target.value)}
+              className="input resize-none" rows={4}
+              placeholder="Write your message here… Leave blank for a simple subject-only email." />
+          </div>
+        </div>
+      )}
+
+      {/* Subject preview for non-custom */}
+      {selected && selected !== 'custom' && (
+        <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
+          <p className="text-xs text-gray-500 mb-0.5">Subject preview:</p>
+          <p className="text-sm font-medium text-gray-700">
+            {templates.find((t) => t.key === selected)?.subject
+              .replace('{{firstName}}', client.firstName)}
+          </p>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 shrink-0" />{error}
+        </div>
+      )}
+
+      {/* Send button */}
+      <div className="flex gap-3 justify-end">
+        <button onClick={onClose} className="btn-secondary">Cancel</button>
+        <button
+          onClick={handleSend}
+          disabled={!selected || sending}
+          className="btn-primary gap-2 disabled:opacity-50"
+        >
+          {sending
+            ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Sending…</>
+            : <><Send className="w-4 h-4" /> Send Email</>
+          }
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function ClientProfile() {
   const { id } = useParams();
@@ -15,8 +166,9 @@ export default function ClientProfile() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('Details');
-  const [showEdit, setShowEdit] = useState(false);
-  const [form, setForm] = useState({});
+  const [showEdit, setShowEdit]   = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
+  const [form, setForm]           = useState({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,13 +224,13 @@ export default function ClientProfile() {
         <div className="ml-auto flex items-center gap-2">
           {/* Register Policy — visible to Manager only */}
           {user?.role === 'manager' && (
-            <button
-              onClick={() => navigate(`/policies/register?clientId=${id}`)}
-              className="btn-primary"
-            >
+            <button onClick={() => navigate(`/policies/register?clientId=${id}`)} className="btn-primary">
               <Plus className="w-4 h-4" /> Register Policy
             </button>
           )}
+          <button onClick={() => setShowEmail(true)} className="btn-indigo-soft">
+            <Mail className="w-4 h-4" /> Send Email
+          </button>
           <button onClick={() => setShowEdit(true)} className="btn-outline">
             <Edit2 className="w-4 h-4" /> Edit
           </button>
@@ -268,6 +420,18 @@ export default function ClientProfile() {
           )}
         </div>
       </Card>
+
+      {/* Quick Email Modal */}
+      <Modal open={showEmail} onClose={() => setShowEmail(false)} title="Send Email to Client" size="md">
+        <QuickEmailPanel
+          client={client}
+          onClose={() => setShowEmail(false)}
+          onSent={() => {
+            // Refresh email history tab
+            api.get(`/clients/${id}`).then((r) => setData(r.data)).catch(() => {});
+          }}
+        />
+      </Modal>
 
       {/* Edit Modal */}
       <Modal open={showEdit} onClose={() => setShowEdit(false)} title="Edit Client" size="lg">
