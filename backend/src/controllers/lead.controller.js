@@ -105,6 +105,7 @@ export const listLeads = asyncHandler(async (req, res) => {
     Lead.find(filter)
       .populate('assignedProducer', 'firstName lastName email')
       .populate('ownerProducerId', 'firstName lastName')
+      .populate('createdBy', 'firstName lastName role')
       .populate('clientId', 'firstName lastName email phone')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -182,9 +183,20 @@ export const createLead = asyncHandler(async (req, res) => {
   } = req.body;
 
   // Resolve owner producer
-  let ownerProducerId = assignedProducer || null;
+  let ownerProducerId = null;
   if (req.user.role === 'producer') {
-    ownerProducerId = req.user._id; // producer-created leads belong to that producer
+    // Producer creates lead → they are always the owner
+    ownerProducerId = req.user._id;
+  } else if (assignedProducer) {
+    // Admin/manager assigns to a specific producer
+    // Verify the assignee is actually a producer role
+    const assignee = await User.findById(assignedProducer).select('role _id');
+    if (assignee && assignee.role === 'producer') {
+      ownerProducerId = assignee._id;
+    } else {
+      // Admin assigned to themselves or a non-producer — treat as unassigned
+      ownerProducerId = null;
+    }
   }
 
   // If clientId provided, fetch client name if not supplied
@@ -358,7 +370,16 @@ export const updateStatus = asyncHandler(async (req, res) => {
   res.json({ lead, message: 'Status updated' });
 });
 
-// POST /leads/:id/won — mark lead as Won + auto-create client if not already linked
+// PATCH /leads/:id/priority — change priority only (inline edit)
+export const updatePriority = asyncHandler(async (req, res) => {
+  const { priority } = req.body;
+  if (!LEAD_PRIORITIES.includes(priority)) throw badRequest('Invalid priority');
+  const lead = await Lead.findById(req.params.id);
+  assertLeadOwnership(req, lead);
+  lead.priority = priority;
+  await lead.save();
+  res.json({ lead, message: 'Priority updated' });
+});
 export const markWon = asyncHandler(async (req, res) => {
   const lead = await Lead.findById(req.params.id);
   assertLeadOwnership(req, lead);
