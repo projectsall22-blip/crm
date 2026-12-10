@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw, Phone, MessageCircle } from 'lucide-react';
 import api from '../services/api.js';
 import { Card, StatusBadge, Spinner, Modal, Input, Select } from '../components/ui.jsx';
 import WonLostModal from '../components/WonLostModal.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 const STATUSES = ['New','Contacted','Follow-up','Interested','In Progress','Won','Lost','On Hold'];
 const AVAILABLE_EMAIL_FIELDS = [
@@ -17,6 +18,7 @@ const AVAILABLE_EMAIL_FIELDS = [
 export default function LeadProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const toast    = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('Details');
@@ -35,7 +37,7 @@ export default function LeadProfile() {
     api.get(`/leads/${id}`).then((r) => {
       setData(r.data);
       const l = r.data.lead;
-      setForm({ clientName: l.clientName, email: l.email, phone: l.phone, insuranceType: l.insuranceType, leadSource: l.leadSource, expectedPremium: l.expectedPremium, currency: l.currency, priority: l.priority, leadStatus: l.leadStatus, nextFollowUpDate: l.nextFollowUpDate ? l.nextFollowUpDate.substring(0,10) : '', notes: l.notes });
+      setForm({ clientName: l.clientName, email: l.email, phone: l.phone, insuranceType: l.insuranceType, leadSource: l.leadSource, expectedPremium: l.expectedPremium, currency: l.currency, priority: l.priority, leadStatus: l.leadStatus, nextFollowUpDate: l.nextFollowUpDate ? l.nextFollowUpDate.substring(0,10) : '', notes: l.notes, referredBy: l.referredBy || '' });
     }).catch(() => navigate('/leads')).finally(() => setLoading(false));
   };
 
@@ -55,8 +57,9 @@ export default function LeadProfile() {
       });
       fetchData();
       setShowEdit(false);
+      toast.success('Lead updated');
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to save. Please try again.');
+      toast.error(err.response?.data?.message || 'Failed to save.');
     } finally {
       setSaving(false);
     }
@@ -105,7 +108,7 @@ export default function LeadProfile() {
       if (emailNotif.customEmail) recipients.push(emailNotif.customEmail);
       await api.post(`/leads/${id}/send-email`, { recipients, selectedFields: emailNotif.selectedFields });
       fetchData(); setShowEmail(false);
-    } catch (err) { alert(err.response?.data?.message || 'Email send failed'); } finally { setSaving(false); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Email send failed'); } finally { setSaving(false); }
   };
 
   if (loading) return <div className="flex justify-center py-16"><Spinner className="w-8 h-8" /></div>;
@@ -127,6 +130,19 @@ export default function LeadProfile() {
           </div>
         </div>
         <div className="ml-auto flex gap-2 flex-wrap">
+          {/* Call / WhatsApp — only show if phone exists */}
+          {lead.phone && (
+            <a href={`tel:${lead.phone}`}
+              className="btn-outline gap-1.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs py-1.5 px-3">
+              <Phone className="w-3.5 h-3.5" /> Call
+            </a>
+          )}
+          {lead.phone && (
+            <a href={`https://wa.me/${lead.phone.replace(/\D/g,'')}`} target="_blank" rel="noopener noreferrer"
+              className="btn-outline gap-1.5 text-green-700 border-green-300 hover:bg-green-50 text-xs py-1.5 px-3">
+              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+            </a>
+          )}
           <button onClick={() => setShowEmail(true)} className="btn-outline"><Mail className="w-4 h-4" /> Send Email</button>
           <button onClick={() => setShowFollowUp(true)} className="btn-outline"><MessageSquare className="w-4 h-4" /> Follow-up</button>
           <button onClick={() => setShowEdit(true)} className="btn-outline"><Edit2 className="w-4 h-4" /> Edit</button>
@@ -164,6 +180,7 @@ export default function LeadProfile() {
                 ['Created', new Date(lead.createdAt).toLocaleDateString()],
                 ...(lead.wonAt ? [['Won At', new Date(lead.wonAt).toLocaleDateString()]] : []),
                 ...(lead.lostAt ? [['Lost At', new Date(lead.lostAt).toLocaleDateString()]] : []),
+                ...(lead.referredBy ? [['Referred By', lead.referredBy]] : []),
               ].map(([label, val]) => (
                 <div key={label}><dt className="text-slate-500 font-medium">{label}</dt><dd className="text-slate-800 mt-0.5">{val}</dd></div>
               ))}
@@ -227,6 +244,7 @@ export default function LeadProfile() {
             </Select>
           </div>
           <Input label="Next Follow-up Date" type="date" value={form.nextFollowUpDate} onChange={(e) => setForm({ ...form, nextFollowUpDate: e.target.value })} />
+          <Input label="Referred By" value={form.referredBy || ''} onChange={(e) => setForm({ ...form, referredBy: e.target.value })} placeholder="e.g. John Smith, existing client" />
           <div><label className="label">Notes</label><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input" rows={3} /></div>
           <div className="flex gap-3 justify-end">
             <button type="button" onClick={() => setShowEdit(false)} className="btn-secondary">Cancel</button>

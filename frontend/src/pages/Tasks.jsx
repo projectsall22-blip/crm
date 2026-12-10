@@ -2,13 +2,16 @@ import { useState, useEffect, useCallback } from 'react';
 import { Plus, CheckSquare, AlertTriangle } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Card, StatusBadge, Spinner, EmptyState, Pagination, Modal, Input, Select } from '../components/ui.jsx';
+import { Card, StatusBadge, EmptyState, Pagination, Modal, Input, Select } from '../components/ui.jsx';
+import { TableSkeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 const STATUSES = ['Pending','In Progress','Completed','Cancelled'];
 const PRIORITIES = ['Low','Medium','High','Urgent'];
 
 export default function Tasks() {
   const { user } = useAuth();
+  const toast    = useToast();
   const [tasks, setTasks] = useState([]);
   const [pagination, setPagination] = useState({ page:1,pages:1,total:0 });
   const [loading, setLoading] = useState(true);
@@ -60,7 +63,11 @@ export default function Tasks() {
   };
 
   const handleComplete = async (task) => {
-    try { await api.put(`/tasks/${task._id}`, { status:'Completed' }); fetchTasks(); } catch {}
+    try {
+      await api.put(`/tasks/${task._id}`, { status:'Completed' });
+      toast.success('Task marked complete');
+      fetchTasks();
+    } catch {}
   };
 
   return (
@@ -84,7 +91,7 @@ export default function Tasks() {
           </select>
         </div>
         {loading ? (
-          <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
+          <TableSkeleton rows={6} cols={6} />
         ) : tasks.length === 0 ? (
           <EmptyState icon={CheckSquare} title="No tasks found"
             action={<button onClick={() => setShowCreate(true)} className="btn-primary">New Task</button>} />

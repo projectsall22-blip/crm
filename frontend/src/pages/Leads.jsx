@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Eye, Trophy, ThumbsDown, Columns, Target } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Card, StatusBadge, Spinner, EmptyState, Pagination } from '../components/ui.jsx';
+import { Card, StatusBadge, EmptyState, Pagination } from '../components/ui.jsx';
+import { TableSkeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import NewLeadDrawer from '../components/NewLeadDrawer.jsx';
 import WonLostModal from '../components/WonLostModal.jsx';
 
@@ -100,6 +102,7 @@ function InlinePrioritySelect({ lead, onUpdate }) {
 export default function Leads() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast    = useToast();
   const [leads, setLeads]           = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [loading, setLoading]       = useState(true);
@@ -148,7 +151,7 @@ export default function Leads() {
         fetchLeads();
       }
     } catch (err) {
-      alert(err.response?.data?.message || `Failed to mark ${type}`);
+      toast.error(err.response?.data?.message || `Failed to mark ${type}`);
     } finally { setWonLostLoading(false); }
   };
 
@@ -189,7 +192,7 @@ export default function Leads() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
+          <TableSkeleton rows={8} cols={8} />
         ) : leads.length === 0 ? (
           <EmptyState icon={Target} title="No leads found" message="Start by creating a new lead."
             action={<button onClick={() => setShowQuickLead(true)} className="btn-primary">New Lead</button>} />

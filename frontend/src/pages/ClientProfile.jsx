@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, Target, FileText, FolderOpen, Activity, Mail, Edit2, Plus, Send, X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, User, Target, FileText, FolderOpen, Activity, Mail, Edit2, Plus, Send, X, CheckCircle2, AlertTriangle, Phone, MessageCircle } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Card, Badge, StatusBadge, Spinner, Modal, Input, Select } from '../components/ui.jsx';
 import CanadaAddressFields, { formatAddressString, parseAddressString } from '../components/CanadaAddressFields.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 const TABS = ['Details', 'Leads', 'Policies', 'Renewals', 'Documents', 'Activities', 'Email History'];
 
@@ -222,6 +223,19 @@ export default function ClientProfile() {
           <p className="text-xs text-slate-500 font-mono">{client.clientId}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {/* Call button */}
+          {client.phone && (
+            <a href={`tel:${client.phone}`} className="btn-outline gap-1.5 text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+              <Phone className="w-3.5 h-3.5" /> Call
+            </a>
+          )}
+          {/* WhatsApp button */}
+          {client.phone && (
+            <a href={`https://wa.me/${client.phone.replace(/\D/g,'')}`} target="_blank" rel="noopener noreferrer"
+              className="btn-outline gap-1.5 text-green-700 border-green-300 hover:bg-green-50">
+              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+            </a>
+          )}
           {/* Register Policy — visible to Manager only */}
           {user?.role === 'manager' && (
             <button onClick={() => navigate(`/policies/register?clientId=${id}`)} className="btn-primary">

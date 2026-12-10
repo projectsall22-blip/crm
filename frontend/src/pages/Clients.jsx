@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Eye, Edit2, UserPlus, AlertCircle, Users } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Card, Badge, Spinner, EmptyState, Pagination, Modal, Input, Select } from '../components/ui.jsx';
+import { Card, Badge, EmptyState, Pagination, Modal, Input, Select } from '../components/ui.jsx';
+import { TableSkeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import CanadaAddressFields, { formatAddressString } from '../components/CanadaAddressFields.jsx';
 
 const LEAD_SOURCES = ['Website', 'Referral', 'Social Media', 'Cold Call', 'Walk-in', 'Email Campaign', 'Other'];
@@ -11,6 +13,7 @@ const LEAD_SOURCES = ['Website', 'Referral', 'Social Media', 'Cold Call', 'Walk-
 export default function Clients() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast    = useToast();
   const [clients, setClients] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
@@ -106,7 +109,7 @@ export default function Clients() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
+          <TableSkeleton rows={7} cols={7} />
         ) : clients.length === 0 ? (
           <EmptyState icon={Users} title="No clients found" message="Create your first client to get started."
             action={<button onClick={() => setShowCreate(true)} className="btn-primary">New Client</button>} />

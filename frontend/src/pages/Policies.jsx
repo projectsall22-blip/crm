@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Eye, CheckCircle, XCircle, FileText, AlertTriangle } from 'lucide-react';
 import api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Card, StatusBadge, Spinner, EmptyState, Pagination, Modal, Input } from '../components/ui.jsx';
+import { Card, StatusBadge, EmptyState, Pagination, Modal, Input } from '../components/ui.jsx';
+import { TableSkeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 const POLICY_STATUSES = [
   'Draft','Policy Issuance Pending','Active','Expiring Soon',
@@ -19,6 +21,7 @@ function formatClientName(firstName, lastName) {
 export default function Policies() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast    = useToast();
   const [policies, setPolicies]     = useState([]);
   const [pagination, setPagination] = useState({ page:1, pages:1, total:0 });
   const [loading, setLoading]       = useState(true);
@@ -52,6 +55,7 @@ export default function Policies() {
     try {
       await api.post(`/policies/${issueTarget._id}/issue`);
       setIssueTarget(null);
+      toast.success('Policy issued successfully');
       fetchPolicies();
     } catch (err) {
       setActionError(err.response?.data?.message || 'Failed to issue policy');
@@ -65,6 +69,7 @@ export default function Policies() {
       await api.post(`/policies/${cancelTarget._id}/cancel`, { cancellationReason: cancelReason });
       setCancelTarget(null);
       setCancelReason('');
+      toast.success('Policy cancelled');
       fetchPolicies();
     } catch (err) {
       setActionError(err.response?.data?.message || 'Failed to cancel policy');
@@ -103,7 +108,7 @@ export default function Policies() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12"><Spinner className="w-7 h-7" /></div>
+          <TableSkeleton rows={6} cols={10} />
         ) : policies.length === 0 ? (
           <EmptyState icon={FileText} title="No policies found"
             action={user?.role === 'manager' ? <button onClick={() => navigate('/policies/register')} className="btn-primary">Register Policy</button> : null} />
@@ -114,8 +119,16 @@ export default function Policies() {
                 <tr><th>Policy #</th><th>Acturis Ref</th><th>Client</th><th>Insurer</th><th>Type</th><th>Bill Type</th><th>Status</th><th>Effective</th><th>Expiry</th><th>Actions</th></tr>
               </thead>
               <tbody>
-                {policies.map((p) => (
-                  <tr key={p._id} className="hover:bg-indigo-50">
+                {policies.map((p) => {
+                  const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / (1000*60*60*24)) : null;
+                  const rowCls =
+                    p.policyStatus === 'Expired'       ? 'bg-red-50 hover:bg-red-100' :
+                    p.policyStatus === 'Expiring Soon' ? 'bg-amber-50 hover:bg-amber-100' :
+                    (daysLeft !== null && daysLeft <= 7 && p.policyStatus === 'Active') ? 'bg-red-50 hover:bg-red-100' :
+                    (daysLeft !== null && daysLeft <= 30 && p.policyStatus === 'Active') ? 'bg-amber-50 hover:bg-amber-100' :
+                    'hover:bg-indigo-50';
+                  return (
+                  <tr key={p._id} className={`transition-colors ${rowCls}`}>
                     <td><span className="font-mono text-xs font-semibold text-gray-700">{p.policyNumber || <span className="text-gray-400 font-normal">{p.policyId}</span>}</span></td>
                     <td className="text-xs text-gray-500">{p.applicationReference || '—'}</td>
                     <td className="font-medium">{p.clientId ? formatClientName(p.clientId.firstName, p.clientId.lastName) : '—'}</td>
@@ -137,7 +150,8 @@ export default function Policies() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             <Pagination page={pagination.page} pages={pagination.pages} total={pagination.total} onChange={setPage} />

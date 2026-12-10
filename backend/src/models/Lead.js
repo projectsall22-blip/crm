@@ -51,6 +51,8 @@ const leadSchema = new Schema(
     wonAt: { type: Date, default: null },
     lostAt: { type: Date, default: null },
     policyRegistered: { type: Boolean, default: false },
+    // Extra fields
+    referredBy: { type: String, trim: true, default: '' }, // who referred this lead
     // Won/Lost checklist + quotes (saved when lead is marked Won or Lost)
     quotes: [{
       insurer:  { type: String, default: '' },

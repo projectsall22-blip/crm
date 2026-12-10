@@ -285,7 +285,7 @@ export const updateLead = asyncHandler(async (req, res) => {
   const updatable = [
     'clientName', 'email', 'phone', 'insuranceType', 'leadSource',
     'expectedPremium', 'currency', 'priority', 'leadStatus',
-    'nextFollowUpDate', 'notes',
+    'nextFollowUpDate', 'notes', 'referredBy',
   ];
   for (const f of updatable) {
     if (req.body[f] !== undefined) lead[f] = req.body[f];
