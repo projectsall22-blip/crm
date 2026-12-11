@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw, Phone, MessageCircle } from 'lucide-react';
+import { ArrowLeft, Trophy, ThumbsDown, Edit2, MessageSquare, Mail, RefreshCw, Phone, MessageCircle, ClipboardList, Link2, CheckCircle2 } from 'lucide-react';
 import api from '../services/api.js';
 import { Card, StatusBadge, Spinner, Modal, Input, Select } from '../components/ui.jsx';
 import WonLostModal from '../components/WonLostModal.jsx';
+import IntakeFormModal from '../components/IntakeFormModal.jsx';
 import { useToast } from '../components/Toast.jsx';
 
 const STATUSES = ['New','Contacted','Follow-up','Interested','In Progress','Won','Lost','On Hold'];
@@ -68,6 +69,9 @@ export default function LeadProfile() {
   const [wonNotice, setWonNotice] = useState({ show: false, clientName: '', clientId: '' });
   const [wonLostModal, setWonLostModal] = useState({ open: false, type: 'won' });
   const [wonLostLoading, setWonLostLoading] = useState(false);
+  const [showIntakeSelf, setShowIntakeSelf]   = useState(false);
+  const [sendingLink, setSendingLink]         = useState(false);
+  const [linkSent, setLinkSent]               = useState(false);
 
   const handleMarkWon = () => setWonLostModal({ open: true, type: 'won' });
   const handleMarkLost = () => setWonLostModal({ open: true, type: 'lost' });
@@ -96,8 +100,23 @@ export default function LeadProfile() {
     }
   };
 
+  const handleSendIntakeLink = async () => {
+    if (!data?.lead?.email) {
+      toast.warning('Add client email to this lead first.');
+      return;
+    }
+    setSendingLink(true);
+    try {
+      const res = await api.post(`/leads/${id}/intake/send`);
+      toast.success(res.data.message || 'Intake form sent to client');
+      setLinkSent(true);
+      setTimeout(() => setLinkSent(false), 5000);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to send link');
+    } finally { setSendingLink(false); }
+  };
+
   const handleFollowUp = async (e) => {
-    e.preventDefault(); setSaving(true);
     try { await api.post(`/leads/${id}/followup`, { note: followUpNote, nextFollowUpDate: followUpDate || undefined }); fetchData(); setShowFollowUp(false); setFollowUpNote(''); setFollowUpDate(''); } catch { } finally { setSaving(false); }
   };
 
@@ -145,6 +164,26 @@ export default function LeadProfile() {
           )}
           <button onClick={() => setShowEmail(true)} className="btn-outline"><Mail className="w-4 h-4" /> Send Email</button>
           <button onClick={() => setShowFollowUp(true)} className="btn-outline"><MessageSquare className="w-4 h-4" /> Follow-up</button>
+
+          {/* ── Questionnaire buttons ── */}
+          {!isWon && !isLost && lead.insuranceType && (
+            <>
+              <button onClick={() => setShowIntakeSelf(true)}
+                className="btn-indigo-soft gap-1.5 text-xs">
+                <ClipboardList className="w-3.5 h-3.5" /> Fill Questionnaire
+              </button>
+              <button onClick={handleSendIntakeLink} disabled={sendingLink}
+                className={`gap-1.5 text-xs ${linkSent ? 'btn-success' : 'btn-indigo-soft'} disabled:opacity-60`}>
+                {sendingLink
+                  ? <><div className="w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full animate-spin" /> Sending…</>
+                  : linkSent
+                    ? <><CheckCircle2 className="w-3.5 h-3.5" /> Link Sent!</>
+                    : <><Link2 className="w-3.5 h-3.5" /> Send to Client</>
+                }
+              </button>
+            </>
+          )}
+
           <button onClick={() => setShowEdit(true)} className="btn-outline"><Edit2 className="w-4 h-4" /> Edit</button>
           {!isWon && !isLost && <>
             <button onClick={handleMarkWon} className="btn-success"><Trophy className="w-4 h-4" /> Mark Won</button>
@@ -304,9 +343,15 @@ export default function LeadProfile() {
         </form>
       </Modal>
 
+      {/* Intake Form Modal — producer fills themselves */}
+      <IntakeFormModal
+        open={showIntakeSelf}
+        onClose={() => setShowIntakeSelf(false)}
+        lead={data?.lead}
+      />
+
       {/* Won/Lost Modal */}
-      <WonLostModal
-        open={wonLostModal.open}
+      <WonLostModal        open={wonLostModal.open}
         type={wonLostModal.type}
         leadName={lead?.clientName}
         producerId={lead?.assignedProducer?._id || lead?.assignedProducer}

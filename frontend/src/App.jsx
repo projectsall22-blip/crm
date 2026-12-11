@@ -7,6 +7,7 @@ import { useAuth } from './context/AuthContext.jsx';
 import Login            from './pages/auth/Login.jsx';
 import ForgotPassword   from './pages/auth/ForgotPassword.jsx';
 import ResetPassword    from './pages/auth/ResetPassword.jsx';
+import IntakePage       from './pages/IntakePage.jsx';
 import Dashboard        from './pages/Dashboard.jsx';
 import Clients          from './pages/Clients.jsx';
 import ClientProfile    from './pages/ClientProfile.jsx';
@@ -38,6 +39,7 @@ export default function App() {
       <Route path="/login"           element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password"  element={<ResetPassword />} />
+      <Route path="/intake/:token"   element={<IntakePage />} />
 
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route path="/"              element={<Dashboard />} />

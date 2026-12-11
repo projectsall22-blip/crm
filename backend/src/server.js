@@ -29,6 +29,7 @@ import auditRoutes from './routes/audit.routes.js';
 import publicLeadRoutes from './routes/publicLead.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import leadSettingsRoutes from './routes/leadSettings.routes.js';
+import intakeRoutes from './routes/intake.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -79,6 +80,8 @@ app.use(`${v1}/public/lead`, publicLeadRoutes);
 app.use(`${v1}/notifications`, notificationRoutes);
 // Lead settings (per-producer Won/Lost requirements)
 app.use(`${v1}/lead-settings`, leadSettingsRoutes);
+// Client intake questionnaire (public + protected)
+app.use(`${v1}`, intakeRoutes);
 
 // --- 404 & error handling ---
 app.use(notFound);

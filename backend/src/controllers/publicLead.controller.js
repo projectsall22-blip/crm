@@ -103,7 +103,7 @@ export const POLICY_TYPES = {
   },
 
   'Commercial Insurance': {
-    subtypes: ['General Liability', 'Property', 'Restaurant / Cafe', 'Snow Removal', 'Commercial General'],
+    subtypes: ['General Liability', 'Property', 'Restaurant / Cafe', 'Snow Removal', 'Commercial General', 'Vacant Land', 'Trades & Contractors'],
     questions: [
       { section: 'General', key: 'businessName', label: 'Business / Applicant Name', type: 'text' },
       { section: 'General', key: 'mailingAddress', label: 'Mailing Address', type: 'text' },
@@ -138,7 +138,230 @@ export const POLICY_TYPES = {
     ],
   },
 
-  'Life Insurance': {
+      { section: 'Coverage', key: 'liability', label: 'Commercial General Liability Limit', type: 'select', options: ['$1,000,000', '$2,000,000', '$3,000,000', '$5,000,000'] },
+      { section: 'Coverage', key: 'propertyBuilding', label: 'Property — Building ($)', type: 'number' },
+      { section: 'Coverage', key: 'propertyEquipment', label: 'Property — Equipment ($)', type: 'number' },
+      { section: 'Coverage', key: 'propertyStock', label: 'Property — Stock ($)', type: 'number' },
+    ],
+  },
+
+  'Vacant Land': {
+    subtypes: ['Quote Only', 'Please Bind'],
+    questions: [
+      // Applicant
+      { section: 'Applicant Information', key: 'mailingAddress',   label: 'Mailing Address',                       type: 'text' },
+      { section: 'Applicant Information', key: 'city',             label: 'City',                                  type: 'text' },
+      { section: 'Applicant Information', key: 'province',         label: 'Province',                              type: 'text' },
+      { section: 'Applicant Information', key: 'postalCode',       label: 'Postal Code',                           type: 'text' },
+      { section: 'Applicant Information', key: 'principals',       label: 'Principals (if in a company name)',     type: 'text' },
+
+      // Land Details
+      { section: 'Land Details', key: 'legalDescription',    label: 'Legal Description of Land / Location (including postal code)', type: 'textarea' },
+      { section: 'Land Details', key: 'sizeOfLand',          label: 'Size of Land',                                                  type: 'text' },
+      { section: 'Land Details', key: 'fullyFenced',         label: 'Is the property fully fenced?',                                 type: 'select', options: ['Yes', 'No'] },
+      { section: 'Land Details', key: 'signsPosted',         label: 'Are there any signs posted (e.g. private property)?',           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Land Details', key: 'hazards',             label: 'Are there any hazards or attractive nuisances? (ponds, pits, machinery, debris, etc.)', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Land Details', key: 'hazardsExplain',      label: 'If yes, explain hazards',                                       type: 'textarea' },
+
+      // Vacancy
+      { section: 'Vacancy', key: 'vacantHowLong',       label: 'How long has the property been vacant?',                              type: 'text' },
+      { section: 'Vacancy', key: 'vacantWhy',           label: 'Why is it vacant?',                                                   type: 'text' },
+      { section: 'Vacancy', key: 'anticipatedFuture',   label: 'What is the anticipated future of this land?',                        type: 'textarea' },
+      { section: 'Vacancy', key: 'vacancyDuration',     label: 'What will be the approximate duration of vacancy?',                   type: 'text' },
+      { section: 'Vacancy', key: 'checkedHowOften',     label: 'How often is the property being checked?',                            type: 'text' },
+      { section: 'Vacancy', key: 'maintainedCondition', label: 'Is property maintained in usable and salable condition at all times?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Vacancy', key: 'publicUse',           label: 'Is there any public use of the land permitted? (skiing, hunting, snowmobile, horseback, swimming, etc.)', type: 'textarea' },
+
+      // Building Details
+      { section: 'Building Details', key: 'buildingsOnProperty',  label: 'Are there any buildings on the property?',         type: 'select', options: ['Yes', 'No'] },
+      { section: 'Building Details', key: 'buildingAge',           label: 'Age of Building (if applicable)',                   type: 'text' },
+      { section: 'Building Details', key: 'openingsCovered',       label: 'Openings covered / boarded?',                      type: 'select', options: ['Yes', 'No'] },
+      { section: 'Building Details', key: 'fireExtinguishers',     label: 'Does property have fire extinguishers?',            type: 'select', options: ['Yes', 'No'] },
+      { section: 'Building Details', key: 'smokeDetectors',        label: 'Operable smoke detectors?',                        type: 'select', options: ['Yes', 'No'] },
+      { section: 'Building Details', key: 'alarmSystem',           label: 'Alarm system?',                                    type: 'select', options: ['Yes', 'No'] },
+      { section: 'Building Details', key: 'preventUnoccupied',     label: 'What means have been taken to prevent building from looking unoccupied?', type: 'textarea' },
+
+      // Pollution
+      { section: 'Pollution Exposures', key: 'undergroundTank',   label: 'Does the land contain (or has it ever contained) an above or underground tank?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Pollution Exposures', key: 'contaminated',       label: 'Is the land deemed to be contaminated?',                                         type: 'select', options: ['Yes', 'No'] },
+
+      // Schedule
+      { section: 'Properties Schedule', key: 'property1Address',   label: 'Property 1 — Address',      type: 'text' },
+      { section: 'Properties Schedule', key: 'property1Desc',      label: 'Property 1 — Description',  type: 'text' },
+      { section: 'Properties Schedule', key: 'property2Address',   label: 'Property 2 — Address',      type: 'text' },
+      { section: 'Properties Schedule', key: 'property2Desc',      label: 'Property 2 — Description',  type: 'text' },
+      { section: 'Properties Schedule', key: 'property3Address',   label: 'Property 3 — Address',      type: 'text' },
+      { section: 'Properties Schedule', key: 'property3Desc',      label: 'Property 3 — Description',  type: 'text' },
+
+      // Previous Insurance
+      { section: 'Previous Insurance', key: 'prevInsuranceType',   label: 'Type of previous insurance',                               type: 'text' },
+      { section: 'Previous Insurance', key: 'prevInsurer',         label: 'Previous insurance company and Policy #',                  type: 'text' },
+      { section: 'Previous Insurance', key: 'renewalOffered',      label: 'Is renewal being offered?',                                type: 'select', options: ['Yes', 'No'] },
+      { section: 'Previous Insurance', key: 'renewalDeclineReason',label: 'If renewal not offered, explain',                          type: 'textarea' },
+      { section: 'Previous Insurance', key: 'lossHistory',         label: 'Loss history (date; paid/estimated amount; cause; open/closed)', type: 'textarea' },
+
+      // Limits
+      { section: 'Limits Required', key: 'targetPremium',        label: 'Target Premium ($)',              type: 'number' },
+      { section: 'Limits Required', key: 'generalLiability',     label: 'General Liability Limit Required', type: 'select', options: ['$1,000,000', '$2,000,000', '$3,000,000', '$5,000,000'] },
+      { section: 'Limits Required', key: 'deductibleRequested',  label: 'Deductible Requested',            type: 'select', options: ['$1,000', '$2,500', '$5,000'] },
+    ],
+  },
+
+  'Snow Removal': {
+    subtypes: ['Residential', 'Commercial', 'Industrial', 'Mixed'],
+    questions: [
+      // Business Info
+      { section: 'Business Information', key: 'mailingAddress',        label: 'Mailing Address',                                                type: 'text' },
+      { section: 'Business Information', key: 'locationAddress',       label: 'Location Address',                                               type: 'text' },
+      { section: 'Business Information', key: 'smartAboutSalt',        label: 'Have you or employees taken specific training (e.g. Smart about Salt)?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Business Information', key: 'priorInsurer',          label: 'Prior Insurer',                                                  type: 'text' },
+      { section: 'Business Information', key: 'targetPremium',         label: 'Target Premium ($)',                                             type: 'number' },
+      { section: 'Business Information', key: 'claimsExperience',      label: 'Claims Experience for past 6 years',                             type: 'textarea' },
+      { section: 'Business Information', key: 'yearsInBusiness',       label: 'Years in Business',                                              type: 'number' },
+      { section: 'Business Information', key: 'yearsExperience',       label: 'Years of Snow Removal Experience',                               type: 'number' },
+      { section: 'Business Information', key: 'annualRevenue',         label: 'Annual Revenues from ALL operations ($)',                        type: 'number' },
+      { section: 'Business Information', key: 'snowRemovalRevenue',    label: 'Revenues from snow removal operations ($)',                      type: 'number' },
+      { section: 'Business Information', key: 'snowRevenueYear1',      label: 'Snow Removal Revenue — Year 1 ($)',                              type: 'number' },
+      { section: 'Business Information', key: 'snowRevenueYear2',      label: 'Snow Removal Revenue — Year 2 ($)',                              type: 'number' },
+      { section: 'Business Information', key: 'numVehicles',           label: 'Number of vehicles used for snow removal',                       type: 'number' },
+      { section: 'Business Information', key: 'vehiclesLicensed',      label: 'Are vehicles licensed for the road?',                            type: 'select', options: ['Yes', 'No'] },
+      { section: 'Business Information', key: 'numEmployees',          label: 'Number of Employees (total)',                                    type: 'number' },
+      { section: 'Business Information', key: 'numSnowEmployees',      label: 'Number of Employees doing Snow Removal',                         type: 'number' },
+
+      // Breakdown of Areas Cleared
+      { section: 'Breakdown of Areas Cleared', key: 'revenueResidentialDriveways',  label: 'Residential Driveways ($)',              type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueCommercialDriveways',   label: 'Commercial Driveways ($)',               type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueIndustrialDriveways',   label: 'Industrial Driveways ($)',               type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueParkingLotsSmall',      label: 'Parking Lots — less than 50 spaces ($)', type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueParkingLotsLarge',      label: 'Parking Lots — over 50 spaces ($)',      type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueRoads',                 label: 'Roads ($)',                              type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueHighways',              label: 'Highways ($)',                           type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueWalkways',              label: 'Walkways ($)',                           type: 'number' },
+      { section: 'Breakdown of Areas Cleared', key: 'revenueOther',                 label: 'Other areas — describe and amount ($)',  type: 'text' },
+
+      // Operations
+      { section: 'Operations', key: 'ploughSchedule',       label: 'Do you plough / clear snow on:',                                     type: 'select', options: ['Own timetable', 'Only upon customer calls', 'Written contract'] },
+      { section: 'Operations', key: 'timetableCriteria',    label: 'If own timetable — what criteria is set in place?',                  type: 'textarea' },
+      { section: 'Operations', key: 'equipmentUsed',        label: 'How is work completed (describe equipment / vehicles used)?',        type: 'textarea' },
+      { section: 'Operations', key: 'sandAndSalt',          label: 'Do you apply sand and salt to cleared areas?',                       type: 'select', options: ['Yes', 'No'] },
+      { section: 'Operations', key: 'snowPilesRemoved',     label: 'Are snow piles removed?',                                            type: 'select', options: ['Yes', 'No'] },
+      { section: 'Operations', key: 'snowPilesDetails',     label: 'If responsible for snow pile removal, provide details',              type: 'textarea' },
+
+      // Logs & Contracts
+      { section: 'Logs & Contracts', key: 'keepLog',               label: 'Do you keep a log of job details? (why, when arrived, tasks)',    type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'logRetentionPeriod',    label: 'How long are logbook records retained?',                          type: 'text' },
+      { section: 'Logs & Contracts', key: 'writtenContracts',      label: 'Do you have written contracts with customers?',                   type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'holdHarmless',          label: 'Are there Hold Harmless Agreements in place?',                    type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'holdHarmlessInFavour',  label: 'If yes, are they in your favour?',                               type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'holdHarmlessExplain',   label: 'If not in your favour, explain why',                             type: 'textarea' },
+      { section: 'Logs & Contracts', key: 'verbalContracts',       label: 'Are there verbal contracts with customers?',                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'verbalContractDetails', label: 'If yes, provide full details of work under verbal contracts',    type: 'textarea' },
+      { section: 'Logs & Contracts', key: 'municipalContracts',    label: 'Do you enter into Municipal or Provincial contracts?',           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Logs & Contracts', key: 'municipalContractDesc', label: 'If yes, describe municipal/provincial contracts',               type: 'textarea' },
+
+      // Subcontractors
+      { section: 'Subcontracting', key: 'subcontracts',            label: 'Do you subcontract work to others?',                                              type: 'select', options: ['Yes', 'No'] },
+      { section: 'Subcontracting', key: 'subCertificates',         label: 'Do you obtain certificates of insurance from subcontractors?',                    type: 'select', options: ['Yes', 'No'] },
+      { section: 'Subcontracting', key: 'subLiabilityLimit',       label: 'Liability limit required for subcontractors to hold',                             type: 'select', options: ['$1 MM', '$2 MM', '$3 MM', '$5 MM', 'N/A — subs not used'] },
+      { section: 'Subcontracting', key: 'subPct',                  label: 'What percentage of work is subcontracted? (%)',                                   type: 'number' },
+      { section: 'Subcontracting', key: 'subAdditionalInsured',    label: 'Is insured added as Additional Insured to subcontractor\'s insurance?',           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Subcontracting', key: 'airportWork',             label: 'Do you plough / clear any areas used by aircraft or on airport property?',        type: 'select', options: ['Yes', 'No'] },
+    ],
+  },
+
+  'Trades & Contractors': {
+    subtypes: ['Residential', 'Commercial', 'Industrial', 'Mixed Residential & Commercial'],
+    questions: [
+      // General Information
+      { section: 'General Information', key: 'mailingAddress',          label: 'Mailing Address',                                                        type: 'text' },
+      { section: 'General Information', key: 'city',                    label: 'City',                                                                   type: 'text' },
+      { section: 'General Information', key: 'province',                label: 'Province',                                                               type: 'text' },
+      { section: 'General Information', key: 'postalCode',              label: 'Postal Code',                                                            type: 'text' },
+      { section: 'General Information', key: 'yearEstablished',         label: 'Year Company Established',                                               type: 'number' },
+      { section: 'General Information', key: 'yearsExperience',         label: 'Years of Experience',                                                    type: 'number' },
+      { section: 'General Information', key: 'keyPersonnel15yrs',       label: 'Do any key personnel have over 15 years of experience?',                  type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'lossesLast5yrs',          label: 'Has applicant had any losses in last 5 years?',                           type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'lossDetails',             label: 'If yes, provide loss details',                                           type: 'textarea' },
+      { section: 'General Information', key: 'currentInsuranceInForce', label: 'Is there a current insurance policy in force?',                           type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'currentInsurer',          label: 'Current Insurer and Policy #',                                           type: 'text' },
+      { section: 'General Information', key: 'insurerCancelledBefore',  label: 'Has any insurer ever cancelled, declined or refused to renew?',           type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'cancelDetails',           label: 'If yes, provide details',                                               type: 'textarea' },
+      { section: 'General Information', key: 'differentNameBefore',     label: 'Has the applicant ever operated under a different name?',                 type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'differentNameDetails',    label: 'If yes, provide details',                                               type: 'text' },
+      { section: 'General Information', key: 'claimsPriorEntities',     label: 'Have there been any claims against prior entities?',                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'claimsPriorDetails',      label: 'If yes, provide details',                                               type: 'textarea' },
+      { section: 'General Information', key: 'operationsInCanada',      label: 'Do all operations and sales take place strictly in Canada?',              type: 'select', options: ['Yes', 'No'] },
+      { section: 'General Information', key: 'operationsDetails',       label: 'If no, provide details',                                                type: 'text' },
+
+      // Liability Coverage
+      { section: 'Liability Coverage', key: 'holdHarmless',             label: 'Do you assume liability under any hold harmless agreements or contracts?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Liability Coverage', key: 'holdHarmlessDetails',      label: 'If yes, provide details',                                                 type: 'textarea' },
+
+      // Operations
+      { section: 'Operations', key: 'operationsDescription',       label: 'Description of operations performed (from operations class list)',    type: 'textarea' },
+      { section: 'Operations', key: 'actualGrossRevenue',          label: 'Actual Gross Revenue — past 12 months ($)',                           type: 'number' },
+      { section: 'Operations', key: 'estimatedGrossRevenue',       label: 'Estimated Gross Revenue — next 12 months ($)',                        type: 'number' },
+      { section: 'Operations', key: 'subcontractedPct',            label: 'Projected % to be sub-contracted',                                   type: 'number' },
+      { section: 'Operations', key: 'commercialPct',               label: 'Percentage of operations that are Commercial (%)',                   type: 'number' },
+      { section: 'Operations', key: 'residentialPct',              label: 'Percentage of operations that are Residential (%)',                  type: 'number' },
+      { section: 'Operations', key: 'scopeOfServices',             label: 'Please describe scope of services',                                  type: 'textarea' },
+      { section: 'Operations', key: 'largestProject',              label: 'Details of most recent / largest project',                          type: 'textarea' },
+
+      // Subcontracting
+      { section: 'Subcontracting', key: 'subcontractsWork',         label: 'Do you subcontract any work to others?',                                              type: 'select', options: ['Yes', 'No'] },
+      { section: 'Subcontracting', key: 'subPct',                   label: 'If yes, what percentage is subcontracted? (%)',                                       type: 'number' },
+      { section: 'Subcontracting', key: 'subCGL2M',                 label: 'Do subcontractors always have CGL coverage with min. $2M limit? (Certificates collected)', type: 'select', options: ['Yes', 'No'] },
+
+      // Products & Rentals
+      { section: 'Products & Rentals', key: 'retailSalesOver30pct',   label: 'Do retail product sales make up more than 30% of total annual receipts?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Products & Rentals', key: 'retailSalesDetails',     label: 'If yes, describe',                                                        type: 'textarea' },
+      { section: 'Products & Rentals', key: 'rentalRevenueOver30pct', label: 'Do revenues from renting/leasing equipment make up more than 30%?',       type: 'select', options: ['Yes', 'No'] },
+      { section: 'Products & Rentals', key: 'rentalDetails',          label: 'If yes, describe',                                                        type: 'textarea' },
+      { section: 'Products & Rentals', key: 'designConsulting',       label: 'Do you or your staff perform original design, inspection for fee, or consulting?', type: 'select', options: ['Yes', 'No'] },
+      { section: 'Products & Rentals', key: 'designDetails',          label: 'If yes, describe',                                                        type: 'textarea' },
+
+      // Special Operations
+      { section: 'Special Operations', key: 'airportWork',            label: 'Airport Work',                                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'blasting',               label: 'Blasting / Use of Explosives',                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'buildingEnvelope',       label: 'Building Envelope Repair / Restoration',           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'caissons',               label: 'Caissons',                                         type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'contaminatedSites',      label: 'Contaminated Sites',                               type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'dams',                   label: 'Dams',                                             type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'excavating',             label: 'Excavating',                                       type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'fireExtinguishing',      label: 'Fire Extinguishing Services',                      type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'gasMainWork',            label: 'Gas Main Work',                                    type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'loggingMining',          label: 'Logging / Mining',                                 type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'oilGasProduction',       label: 'Oil & Gas Field Production',                       type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'openFireWork',           label: 'Open Fire Work',                                   type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'poolHotTub',             label: 'Pool & Hot Tub Installation',                      type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'radioactiveMaterials',   label: 'Radioactive Materials',                            type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'railwayWork',            label: 'Railway Work',                                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'raisingMovingBuildings', label: 'Raising or Moving Buildings',                      type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'reservoirConstruction',  label: 'Reservoir Construction',                           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'scaffolding',            label: 'Scaffolding / Temporary Stands',                   type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'shoringUnderpinning',    label: 'Shoring / Underpinning',                           type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'snowRemoval',            label: 'Snow Removal',                                     type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'tunnelingBridging',      label: 'Tunneling / Bridging',                             type: 'select', options: ['Yes', 'No'] },
+      { section: 'Special Operations', key: 'specialOpsDetails',      label: 'If yes to any above, provide full details',        type: 'textarea' },
+
+      // Limits
+      { section: 'Limits', key: 'cglLimit',          label: 'CGL Limit of Liability',           type: 'select', options: ['$1 Million', '$2 Million', '$5 Million'] },
+      { section: 'Limits', key: 'eoLimit',           label: 'Optional E&O Coverage Limit',      type: 'select', options: ['None — N/A', '$100,000', '$250,000', '$500,000'] },
+      { section: 'Limits', key: 'deductible',        label: 'Deductible',                       type: 'select', options: ['$1,000', '$2,500', '$5,000'] },
+      { section: 'Limits', key: 'noaSPF',            label: 'NOA SPF No. 6 Limit',              type: 'select', options: ['$1 Million', '$2 Million', '$5 Million'] },
+      { section: 'Limits', key: 'tenantsLiability',  label: 'Tenants Legal Liability',          type: 'select', options: ['$500,000', '$1 Million', '$2 Million'] },
+
+      // Contractor Equipment
+      { section: "Contractor's Equipment & Tools", key: 'equipmentCoverage',         label: 'Do you require coverage for equipment and/or tools?',              type: 'select', options: ['Yes', 'No'] },
+      { section: "Contractor's Equipment & Tools", key: 'toolsLimit',               label: 'Tools Limit (ACV) — items under $2,500 each ($)',                  type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'installationFloater',      label: 'Installation Floater ($)',                                        type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'equipNewLimit',            label: 'Contractors Equipment — less than 3 years old, RC ($)',            type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'equipOldLimit',            label: 'Contractors Equipment — over 3 years old, ACV ($)',               type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'rentedEquipment',          label: 'Rented / Leased / Borrowed Equipment ($)',                        type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'annualRentedRevenue',      label: 'Annual revenue spent on rented equipment ($)',                    type: 'number' },
+      { section: "Contractor's Equipment & Tools", key: 'equipmentSchedule',        label: 'Equipment Schedule (Item description, Year, Make, Model, Serial #, Limit — list each)', type: 'textarea' },
+    ],
+  },
     subtypes: ['Term Life', 'Whole Life', 'Universal Life', 'Critical Illness', 'Disability'],
     questions: [
       { section: 'Personal', key: 'dob', label: 'Date of Birth', type: 'date' },
