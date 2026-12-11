@@ -8,6 +8,7 @@ import {
   getProducers,
   getEmailRecipients,
   submitPublicLead,
+  sendPublicIntakeLink,
 } from '../controllers/publicLead.controller.js';
 
 const router = Router();
@@ -36,7 +37,7 @@ router.get('/producers', getProducers);
 // GET /api/v1/public/lead/email-recipients  (managers + admins for recipient picker)
 router.get('/email-recipients', getEmailRecipients);
 
-// POST /api/v1/public/lead/submit
+// POST /api/v1/public/lead/submit  (producer fills questionnaire themselves)
 router.post(
   '/submit',
   publicLeadLimiter,
@@ -55,6 +56,27 @@ router.post(
   ],
   validate,
   submitPublicLead
+);
+
+// POST /api/v1/public/lead/send-intake-link  (send questionnaire link to client)
+router.post(
+  '/send-intake-link',
+  publicLeadLimiter,
+  [
+    body('clientName').trim().notEmpty().withMessage('Client name is required'),
+    body('producerId').isMongoId().withMessage('Please select a producer'),
+    body('insuranceType').notEmpty().withMessage('Insurance type is required'),
+    body('email').isEmail().normalizeEmail().withMessage('Valid client email is required'),
+    body('phone').optional().isString(),
+    body('street').optional().isString(),
+    body('city').optional().isString(),
+    body('province').optional().isString(),
+    body('postalCode').optional().isString(),
+    body('subType').optional().isString(),
+    body('notes').optional().isString(),
+  ],
+  validate,
+  sendPublicIntakeLink
 );
 
 export default router;

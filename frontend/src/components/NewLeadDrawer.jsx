@@ -1,42 +1,45 @@
 /**
  * NewLeadDrawer — Role-aware multi-step lead intake form
  *
- * Public / no-login: All 5 steps including Producer selection
- * Admin login:       Step 0 (Producer) skipped — admin assigns later from list
- * Manager login:     Step 0 (Producer) skipped
- * Producer login:    Step 0 skipped — logged-in producer auto-assigned
+ * Public / no-login : Producer → Who Fills? → Insurance Type → Client Details → [Questionnaire →] Review & Submit
+ * Producer login    : Who Fills? → Insurance Type → Client Details → [Questionnaire →] Review & Submit
+ * Admin login       : Who Fills? → Insurance Type → Client Details → [Questionnaire →] Assign Producer → Review & Submit
  *
- * Section 1 (Saves to DB):
- *   Client Name / Address / Mobile / Email / Insurance Type
- *
- * Section 2 (Email ONLY — never stored in DB):
- *   Policy subtype selector → dynamic questionnaire → email sent to recipients
+ * "Who Fills?" choice:
+ *   • Producer fills  → shows Questionnaire step, submits via POST /public/lead/submit
+ *   • Send to Client  → skips Questionnaire, submits via POST /public/lead/send-intake-link
  */
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, User, Phone, Mail,
-  Shield, Send, CheckCircle2,
+  Shield, Send, CheckCircle2, ClipboardList, Link2,
 } from 'lucide-react';
 import api from '../services/api.js';
 import CanadaAddressFields, { formatAddressString } from './CanadaAddressFields.jsx';
 
-// When used logged-in, pass `loggedInUser` prop (the auth user object).
-// When used without login (public page), leave `loggedInUser` undefined.
+/* ─── Step definitions ──────────────────────────────────────── */
+// Steps are computed dynamically based on role + whoFills choice.
+// We use string names as step identifiers.
 
-const ALL_STEPS    = ['Producer', 'Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
-const ADMIN_STEPS  = ['Client Details', 'Insurance Type', 'Questionnaire', 'Assign Producer', 'Review & Submit'];
-const SKIP_STEPS   = ['Client Details', 'Insurance Type', 'Questionnaire', 'Review & Submit'];
+function buildSteps({ hasLogin, isAdmin, whoFills }) {
+  const steps = [];
+  if (!hasLogin)  steps.push('Producer');        // public only
+  steps.push('Who Fills?');
+  steps.push('Insurance Type');
+  steps.push('Client Details');
+  if (whoFills === 'producer') steps.push('Questionnaire');
+  if (isAdmin)    steps.push('Assign Producer'); // admin only
+  steps.push('Review & Submit');
+  return steps;
+}
 
 export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
-  const isAdmin      = loggedInUser?.role === 'admin';
-  const isProducer   = loggedInUser?.role === 'producer';
-  const skipProducer = !!loggedInUser;
-
-  // Admin gets an extra "Assign Producer" step before Review
-  // Manager: should not be creating leads — show nothing (parent guards this)
-  const STEPS = !loggedInUser ? ALL_STEPS : isAdmin ? ADMIN_STEPS : SKIP_STEPS;
+  const isAdmin    = loggedInUser?.role === 'admin';
+  const isProducer = loggedInUser?.role === 'producer';
+  const hasLogin   = !!loggedInUser;
 
   const [step, setStep]           = useState(0);
+  const [whoFills, setWhoFills]   = useState(''); // 'producer' | 'client'
   const [producers, setProducers] = useState([]);
   const [policyTypes, setPolicyTypes] = useState([]);
   const [questions, setQuestions] = useState([]);
@@ -45,20 +48,21 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submittedTo, setSubmittedTo] = useState([]);
+  const [submitMode, setSubmitMode]   = useState(''); // 'producer' | 'client'
   const [error, setError]         = useState('');
   const bodyRef = useRef(null);
 
   // Form state
   const [form, setForm] = useState({
-    producerId: '',
-    producerName: '',
+    producerId:    '',
+    producerName:  '',
     producerEmail: '',
-    clientName: '',
-    email: '',
-    phone: '',
-    address: { street: '', city: '', province: '', postalCode: '' },
-    leadSource: 'Website',
-    notes: '',
+    clientName:    '',
+    email:         '',
+    phone:         '',
+    address:       { street: '', city: '', province: '', postalCode: '' },
+    leadSource:    'Website',
+    notes:         '',
   });
 
   // Section 2
@@ -67,18 +71,24 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   const [questionnaire, setQuestionnaire] = useState({});
   const [sendEmail, setSendEmail]         = useState(true);
 
-  // Email recipients — also includes producers now
+  // Email recipients
   const [availableRecipients, setAvailableRecipients] = useState({ managers: [], admins: [], producers: [] });
   const [selectedRecipients, setSelectedRecipients]   = useState(new Set());
   const [customEmail, setCustomEmail]       = useState('');
   const [customEmailError, setCustomEmailError] = useState('');
 
-  // Initialise on open
+  // Recompute steps whenever whoFills changes
+  const STEPS = buildSteps({ hasLogin, isAdmin, whoFills });
+  const stepName = STEPS[step];
+
+  // Reset on open
   useEffect(() => {
     if (!open) return;
     setStep(0);
+    setWhoFills('');
     setSubmitted(false);
     setSubmittedTo([]);
+    setSubmitMode('');
     setError('');
     setQuestionnaire({});
     setInsuranceType('');
@@ -86,8 +96,13 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
     setSelectedRecipients(new Set());
     setCustomEmail('');
     setCustomEmailError('');
+    setForm({
+      producerId: '', producerName: '', producerEmail: '',
+      clientName: '', email: '', phone: '',
+      address: { street: '', city: '', province: '', postalCode: '' },
+      leadSource: 'Website', notes: '',
+    });
 
-    // If logged-in producer → auto-set producer info
     if (loggedInUser?.role === 'producer') {
       setForm((f) => ({
         ...f,
@@ -97,23 +112,16 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
       }));
       setSelectedRecipients(new Set([loggedInUser.email]));
     } else if (loggedInUser) {
-      // admin/manager — default to themselves, can change in Assign step
       setForm((f) => ({
         ...f,
         producerId:    loggedInUser._id,
         producerName:  `${loggedInUser.firstName} ${loggedInUser.lastName}`,
         producerEmail: loggedInUser.email,
       }));
-      // Pre-select logged-in user's email as recipient
       setSelectedRecipients(new Set([loggedInUser.email]));
     }
 
-    // Public mode → fetch producers for producer selection step
-    if (!skipProducer) {
-      api.get('/public/lead/producers').then((r) => setProducers(r.data.producers || [])).catch(() => {});
-    }
-    // Admin → also fetch producers for the Assign Producer step
-    if (loggedInUser?.role === 'admin') {
+    if (!hasLogin || isAdmin) {
       api.get('/public/lead/producers').then((r) => setProducers(r.data.producers || [])).catch(() => {});
     }
     api.get('/public/lead/policy-types').then((r) => setPolicyTypes(r.data.policyTypes || [])).catch(() => {});
@@ -146,90 +154,132 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
     bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [step]);
 
+  // When whoFills changes, re-evaluate step count but keep position stable
+  // (whoFills is set on the 'Who Fills?' step itself, navigation handles the rest)
+
   const selectedPolicy = policyTypes.find((p) => p.type === insuranceType);
   const setQ = (key, val) => setQuestionnaire((prev) => ({ ...prev, [key]: val }));
 
-  // Which "real" step index are we rendering?
-  // When skipProducer: STEPS = SKIP_STEPS (index 0 = Client Details, etc.)
-  const stepName = STEPS[step];
-
   const canNext = () => {
-    if (stepName === 'Producer')         return !!form.producerId;
-    if (stepName === 'Client Details')   return !!form.clientName.trim();
-    if (stepName === 'Insurance Type')   return !!insuranceType;
-    if (stepName === 'Assign Producer')  return true; // optional — admin can keep myself
+    if (stepName === 'Producer')      return !!form.producerId;
+    if (stepName === 'Who Fills?')    return !!whoFills;
+    if (stepName === 'Client Details') return !!form.clientName.trim() && (whoFills === 'producer' || !!form.email.trim());
+    if (stepName === 'Insurance Type') return !!insuranceType;
+    if (stepName === 'Assign Producer') return true;
     return true;
   };
 
   const handleNext = () => {
     if (!canNext()) { setError('Please fill in the required fields.'); return; }
     setError('');
+    // When whoFills changes, steps array changes — recompute and advance
     setStep((s) => s + 1);
   };
   const handleBack = () => { setError(''); setStep((s) => s - 1); };
 
+  /* ── Submit ─────────────────────────────────────────────── */
   const handleSubmit = async () => {
     if (!form.clientName || !insuranceType) {
       setError('Please complete all required fields (Client Name & Insurance Type).');
       return;
     }
+    if (whoFills === 'client' && !form.email.trim()) {
+      setError('Client email is required to send the intake link.');
+      return;
+    }
     setSubmitting(true); setError('');
+
     try {
-      const payload = {
-        producerId:  form.producerId  || undefined,
-        clientName:  form.clientName,
-        email:       form.email       || undefined,
-        phone:       form.phone       || undefined,
-        address:     formatAddressString(form.address) || undefined,
-        street:      form.address?.street     || undefined,
-        city:        form.address?.city       || undefined,
-        province:    form.address?.province   || undefined,
-        postalCode:  form.address?.postalCode || undefined,
-        leadSource:  form.leadSource,
-        notes:       form.notes       || undefined,
-        insuranceType,
-        subType:     subType          || undefined,
-        questionnaire: Object.keys(questionnaire).length > 0 ? questionnaire : undefined,
-        sendQuestionnaireEmail: sendEmail && Object.keys(questionnaire).length > 0,
-        additionalRecipients:   sendEmail ? [...selectedRecipients] : [],
-      };
-
-      let res;
-      if (loggedInUser) {
-        // Logged-in: use authenticated POST /leads endpoint (createdBy = logged-in user)
-        // then send questionnaire email separately via /leads/:id/send-email
-        const leadPayload = {
-          clientName:      payload.clientName,
-          email:           payload.email,
-          phone:           payload.phone,
-          insuranceType:   payload.insuranceType,
-          leadSource:      payload.leadSource,
-          notes:           payload.notes,
-          // If admin/manager selected a specific producer, assign them; otherwise self-assign
-          assignedProducer: form.producerId || undefined,
+      if (whoFills === 'client') {
+        // ── Path B: Send intake link to client ──────────────
+        const payload = {
+          producerId:   form.producerId || undefined,
+          clientName:   form.clientName,
+          email:        form.email,
+          phone:        form.phone       || undefined,
+          street:       form.address?.street     || undefined,
+          city:         form.address?.city       || undefined,
+          province:     form.address?.province   || undefined,
+          postalCode:   form.address?.postalCode || undefined,
+          insuranceType,
+          subType:      subType || undefined,
+          leadSource:   form.leadSource,
+          notes:        form.notes || undefined,
         };
-        res = await api.post('/leads', leadPayload);
 
-        // Send questionnaire email if applicable
-        if (sendEmail && Object.keys(questionnaire).length > 0 && selectedRecipients.size > 0) {
-          const leadId = res.data.lead?._id;
+        let res;
+        if (hasLogin) {
+          // Logged-in: create lead first then send intake link
+          const leadRes = await api.post('/leads', {
+            clientName:      payload.clientName,
+            email:           payload.email,
+            phone:           payload.phone,
+            insuranceType:   payload.insuranceType,
+            leadSource:      payload.leadSource,
+            notes:           payload.notes,
+            assignedProducer: form.producerId || undefined,
+          });
+          const leadId = leadRes.data.lead?._id;
           if (leadId) {
-            await api.post(`/leads/${leadId}/send-questionnaire`, {
-              recipients: [...selectedRecipients],
+            await api.post(`/leads/${leadId}/intake/send`);
+          }
+          res = { data: { emailsSentTo: [form.email] } };
+        } else {
+          res = await api.post('/public/lead/send-intake-link', payload);
+        }
+
+        setSubmittedTo([form.email]);
+        setSubmitMode('client');
+        setSubmitted(true);
+
+      } else {
+        // ── Path A: Producer fills questionnaire ────────────
+        const payload = {
+          producerId:  form.producerId  || undefined,
+          clientName:  form.clientName,
+          email:       form.email       || undefined,
+          phone:       form.phone       || undefined,
+          address:     formatAddressString(form.address) || undefined,
+          street:      form.address?.street     || undefined,
+          city:        form.address?.city       || undefined,
+          province:    form.address?.province   || undefined,
+          postalCode:  form.address?.postalCode || undefined,
+          leadSource:  form.leadSource,
+          notes:       form.notes       || undefined,
+          insuranceType,
+          subType:     subType          || undefined,
+          questionnaire: Object.keys(questionnaire).length > 0 ? questionnaire : undefined,
+          sendQuestionnaireEmail: sendEmail && Object.keys(questionnaire).length > 0,
+          additionalRecipients:   sendEmail ? [...selectedRecipients] : [],
+        };
+
+        let res;
+        if (hasLogin) {
+          const leadRes = await api.post('/leads', {
+            clientName:      payload.clientName,
+            email:           payload.email,
+            phone:           payload.phone,
+            insuranceType:   payload.insuranceType,
+            leadSource:      payload.leadSource,
+            notes:           payload.notes,
+            assignedProducer: form.producerId || undefined,
+          });
+          const leadId = leadRes.data.lead?._id;
+          if (leadId && sendEmail && Object.keys(questionnaire).length > 0 && selectedRecipients.size > 0) {
+            await api.post(`/leads/${leadId}/intake/self-submit`, {
               questionnaire,
               subType: subType || '',
-            }).catch(() => {}); // best-effort
+            }).catch(() => {});
           }
+          res = { data: { emailsSentTo: sendEmail ? [...selectedRecipients] : [] } };
+        } else {
+          res = await api.post('/public/lead/submit', payload);
         }
-        // Set emailsSentTo for success screen
-        res.data.emailsSentTo = sendEmail ? [...selectedRecipients] : [];
-      } else {
-        // Public (no login): use public endpoint which also handles questionnaire email
-        res = await api.post('/public/lead/submit', payload);
-      }
 
-      setSubmittedTo(res.data.emailsSentTo || []);
-      setSubmitted(true);
+        setSubmittedTo(res.data.emailsSentTo || []);
+        setSubmitMode('producer');
+        setSubmitted(true);
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Submission failed. Please try again.');
     } finally {
@@ -241,7 +291,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
     setForm({ producerId: '', producerName: '', producerEmail: '', clientName: '', email: '', phone: '', address: { street: '', city: '', province: '', postalCode: '' }, leadSource: 'Website', notes: '' });
     setInsuranceType(''); setSubType(''); setQuestionnaire({});
     setSelectedRecipients(new Set()); setCustomEmail(''); setCustomEmailError('');
-    setStep(0); setSubmitted(false); setSubmittedTo([]); setError('');
+    setWhoFills(''); setStep(0); setSubmitted(false); setSubmittedTo([]); setError('');
     onClose();
   };
 
@@ -256,6 +306,10 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   };
 
   if (!open) return null;
+
+  // Recompute STEPS with current whoFills for rendering
+  const CURRENT_STEPS = buildSteps({ hasLogin, isAdmin, whoFills });
+  const currentStepName = CURRENT_STEPS[step] || stepName;
 
   return (
     <>
@@ -272,7 +326,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
           <div>
             <h2 className="text-lg font-bold">New Insurance Lead</h2>
             <p className="text-indigo-200 text-xs mt-0.5">
-              Step {step + 1} of {STEPS.length} — {stepName}
+              Step {step + 1} of {CURRENT_STEPS.length} — {currentStepName}
               {loggedInUser && (
                 <span className="ml-2 bg-white/20 px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize">
                   {loggedInUser.role}
@@ -289,19 +343,19 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
         {/* Progress bar */}
         <div className="h-1 bg-indigo-100 shrink-0">
           <div className="h-full bg-indigo-600 transition-all duration-300"
-            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+            style={{ width: `${((step + 1) / CURRENT_STEPS.length) * 100}%` }} />
         </div>
 
         {/* Step pills */}
         <div className="flex items-center px-6 py-3 gap-1 overflow-x-auto shrink-0 bg-gray-50 border-b border-gray-200">
-          {STEPS.map((s, i) => (
+          {CURRENT_STEPS.map((s, i) => (
             <div key={s} className="flex items-center gap-1 shrink-0">
               <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors
                 ${i === step ? 'bg-indigo-600 text-white' : i < step ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-500'}`}>
                 {i < step ? <CheckCircle2 className="w-3 h-3" /> : <span className="w-4 text-center">{i + 1}</span>}
                 <span className="hidden sm:inline">{s}</span>
               </div>
-              {i < STEPS.length - 1 && <ChevronRight className="w-3 h-3 text-gray-400 shrink-0" />}
+              {i < CURRENT_STEPS.length - 1 && <ChevronRight className="w-3 h-3 text-gray-400 shrink-0" />}
             </div>
           ))}
         </div>
@@ -309,7 +363,12 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
         {/* Body */}
         <div ref={bodyRef} className="flex-1 overflow-y-auto px-6 py-5">
           {submitted ? (
-            <SuccessView onClose={resetAndClose} sentTo={submittedTo} />
+            <SuccessView
+              onClose={resetAndClose}
+              sentTo={submittedTo}
+              mode={submitMode}
+              clientName={form.clientName}
+            />
           ) : (
             <>
               {error && (
@@ -318,8 +377,8 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                 </div>
               )}
 
-              {/* ── STEP: Producer Selection (public mode only) ── */}
-              {stepName === 'Producer' && (
+              {/* ── STEP: Producer Selection (public only) ── */}
+              {currentStepName === 'Producer' && (
                 <div className="space-y-4">
                   <SectionHeader
                     icon={<Shield className="w-5 h-5 text-indigo-600" />}
@@ -357,13 +416,115 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                 </div>
               )}
 
+              {/* ── STEP: Who Fills? ── */}
+              {currentStepName === 'Who Fills?' && (
+                <div className="space-y-4">
+                  <SectionHeader
+                    icon={<ClipboardList className="w-5 h-5 text-indigo-600" />}
+                    title="How will the questionnaire be filled?"
+                    subtitle="Choose whether the producer fills it now or the client fills it via a link"
+                  />
+                  <div className="space-y-3">
+                    <button
+                      onClick={() => setWhoFills('producer')}
+                      className={`w-full flex items-start gap-4 p-5 rounded-xl border-2 text-left transition-all
+                        ${whoFills === 'producer'
+                          ? 'border-indigo-500 bg-indigo-50'
+                          : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'}`}
+                    >
+                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5
+                        ${whoFills === 'producer' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                        <ClipboardList className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-bold text-gray-900">Producer fills questionnaire</p>
+                        <p className="text-sm text-gray-500 mt-1">Fill the insurance questionnaire now and submit. A thank-you email will be sent to the client.</p>
+                      </div>
+                      {whoFills === 'producer' && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0 mt-1" />}
+                    </button>
+
+                    <button
+                      onClick={() => setWhoFills('client')}
+                      className={`w-full flex items-start gap-4 p-5 rounded-xl border-2 text-left transition-all
+                        ${whoFills === 'client'
+                          ? 'border-indigo-500 bg-indigo-50'
+                          : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'}`}
+                    >
+                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5
+                        ${whoFills === 'client' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                        <Link2 className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-bold text-gray-900">Send link to client</p>
+                        <p className="text-sm text-gray-500 mt-1">Client receives a unique link via email and fills the questionnaire themselves. Requires client email address.</p>
+                      </div>
+                      {whoFills === 'client' && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0 mt-1" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP: Insurance Type ── */}
+              {currentStepName === 'Insurance Type' && (
+                <div className="space-y-4">
+                  <SectionHeader
+                    icon={<Shield className="w-5 h-5 text-indigo-600" />}
+                    title="Insurance Type"
+                    subtitle="Select the type of insurance the client needs"
+                    tag="Saves to Database"
+                    tagColor="indigo"
+                  />
+                  {/* Subtype selector — shown here if available */}
+                  <div className="grid grid-cols-1 gap-3">
+                    {policyTypes.map((pt) => (
+                      <button key={pt.type} onClick={() => setInsuranceType(pt.type)}
+                        className={`w-full flex items-center justify-between p-4 rounded-xl border-2 text-left transition-all
+                          ${insuranceType === pt.type
+                            ? 'border-indigo-500 bg-indigo-50'
+                            : 'border-gray-200 bg-white hover:border-indigo-200'}`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg
+                            ${insuranceType === pt.type ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                            {typeEmoji(pt.type)}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-gray-900">{pt.type}</p>
+                            <p className="text-xs text-gray-500">{pt.subtypes?.join(' · ')}</p>
+                          </div>
+                        </div>
+                        {insuranceType === pt.type && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Subtype — show immediately after type is selected */}
+                  {insuranceType && selectedPolicy?.subtypes?.length > 0 && (
+                    <div>
+                      <label className="label">Select Policy Subtype</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {selectedPolicy.subtypes.map((st) => (
+                          <button key={st} onClick={() => setSubType(st)}
+                            className={`p-3 rounded-lg border-2 text-sm font-medium text-left transition-all
+                              ${subType === st ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 hover:border-indigo-200 text-gray-700'}`}>
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* ── STEP: Client Details ── */}
-              {stepName === 'Client Details' && (
+              {currentStepName === 'Client Details' && (
                 <div className="space-y-4">
                   <SectionHeader
                     icon={<User className="w-5 h-5 text-indigo-600" />}
                     title="Client Information"
-                    subtitle="This information will be saved to the CRM database"
+                    subtitle={whoFills === 'client'
+                      ? 'Client email is required to send the intake link'
+                      : 'This information will be saved to the CRM database'}
                     tag="Saves to Database"
                     tagColor="indigo"
                   />
@@ -378,7 +539,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                         type="tel" placeholder="+1 (555) 000-0000" value={form.phone}
                         onChange={(v) => setForm({ ...form, phone: v })} />
                     </FieldRow>
-                    <FieldRow label="Email Address">
+                    <FieldRow label={whoFills === 'client' ? 'Email Address *' : 'Email Address'}>
                       <InputWithIcon icon={<Mail className="w-4 h-4 text-gray-400" />}
                         type="email" placeholder="john@email.com" value={form.email}
                         onChange={(v) => setForm({ ...form, email: v })} />
@@ -406,43 +567,8 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                 </div>
               )}
 
-              {/* ── STEP: Insurance Type ── */}
-              {stepName === 'Insurance Type' && (
-                <div className="space-y-4">
-                  <SectionHeader
-                    icon={<Shield className="w-5 h-5 text-indigo-600" />}
-                    title="Insurance Type"
-                    subtitle="Select the type of insurance the client needs"
-                    tag="Saves to Database"
-                    tagColor="indigo"
-                  />
-                  <div className="grid grid-cols-1 gap-3">
-                    {policyTypes.map((pt) => (
-                      <button key={pt.type} onClick={() => setInsuranceType(pt.type)}
-                        className={`w-full flex items-center justify-between p-4 rounded-xl border-2 text-left transition-all
-                          ${insuranceType === pt.type
-                            ? 'border-indigo-500 bg-indigo-50'
-                            : 'border-gray-200 bg-white hover:border-indigo-200'}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg
-                            ${insuranceType === pt.type ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                            {typeEmoji(pt.type)}
-                          </div>
-                          <div>
-                            <p className="font-semibold text-gray-900">{pt.type}</p>
-                            <p className="text-xs text-gray-500">{pt.subtypes?.join(' · ')}</p>
-                          </div>
-                        </div>
-                        {insuranceType === pt.type && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ── STEP: Questionnaire ── */}
-              {stepName === 'Questionnaire' && (
+              {/* ── STEP: Questionnaire (producer fills path only) ── */}
+              {currentStepName === 'Questionnaire' && (
                 <div className="space-y-5">
                   <SectionHeader
                     icon={<Mail className="w-5 h-5 text-amber-600" />}
@@ -464,7 +590,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                       </span>
                     </div>
                     <div className="p-4 space-y-3">
-                      {/* Send toggle */}
                       <label className="flex items-center gap-2.5 cursor-pointer">
                         <div className={`w-10 h-5 rounded-full relative transition-colors ${sendEmail ? 'bg-indigo-600' : 'bg-gray-300'}`}
                           onClick={() => setSendEmail(!sendEmail)}>
@@ -477,12 +602,9 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
 
                       {sendEmail && (
                         <>
-                          {/* Logged-in user — always pre-selected, shown at top */}
                           {loggedInUser && (
                             <div>
-                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                                You ({loggedInUser.role})
-                              </p>
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">You ({loggedInUser.role})</p>
                               <div className="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 border-2 border-indigo-300">
                                 <input type="checkbox"
                                   checked={selectedRecipients.has(loggedInUser.email)}
@@ -504,7 +626,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
-                          {/* Assigned producer (if different from logged-in user) */}
                           {form.producerEmail && form.producerEmail !== loggedInUser?.email && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Assigned Producer</p>
@@ -529,7 +650,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
-                          {/* Admins */}
                           {availableRecipients.admins?.filter(a => a.email !== loggedInUser?.email).length > 0 && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Admins</p>
@@ -558,7 +678,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
-                          {/* Managers */}
                           {availableRecipients.managers?.filter(m => m.email !== loggedInUser?.email).length > 0 && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Managers</p>
@@ -587,7 +706,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
-                          {/* Producers (other than assigned) */}
                           {availableRecipients.producers?.filter(p => p.email !== form.producerEmail && p.email !== loggedInUser?.email).length > 0 && (
                             <div>
                               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Other Producers</p>
@@ -616,7 +734,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             </div>
                           )}
 
-                          {/* Custom email */}
                           <div>
                             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Add Custom Email</p>
                             <div className="flex gap-2">
@@ -630,7 +747,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                             {customEmailError && <p className="text-xs text-red-600 mt-1">{customEmailError}</p>}
                           </div>
 
-                          {/* Show added custom emails */}
                           {[...selectedRecipients].filter((e) =>
                             e !== form.producerEmail &&
                             e !== loggedInUser?.email &&
@@ -651,23 +767,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                     </div>
                   </div>
 
-                  {/* Subtype */}
-                  {selectedPolicy?.subtypes?.length > 0 && (
-                    <div>
-                      <label className="label">Select Policy Subtype</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {selectedPolicy.subtypes.map((st) => (
-                          <button key={st} onClick={() => setSubType(st)}
-                            className={`p-3 rounded-lg border-2 text-sm font-medium text-left transition-all
-                              ${subType === st ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 hover:border-indigo-200 text-gray-700'}`}>
-                            {st}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Questions */}
+                  {/* Questions grouped by section */}
                   {loading ? (
                     <div className="flex items-center justify-center py-12">
                       <div className="spinner" style={{ width: '2rem', height: '2rem' }} />
@@ -693,15 +793,13 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
               )}
 
               {/* ── STEP: Assign Producer (admin only) ── */}
-              {stepName === 'Assign Producer' && (
+              {currentStepName === 'Assign Producer' && (
                 <div className="space-y-4">
                   <SectionHeader
                     icon={<User className="w-5 h-5 text-indigo-600" />}
                     title="Assign Producer"
                     subtitle="Choose who will manage this lead. Defaults to you if no one is selected."
                   />
-
-                  {/* Myself (default) */}
                   <button
                     onClick={() => setForm((f) => ({
                       ...f,
@@ -730,7 +828,6 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                     )}
                   </button>
 
-                  {/* Divider */}
                   {producers.length > 0 && (
                     <div className="flex items-center gap-3">
                       <div className="flex-1 h-px bg-gray-200" />
@@ -739,42 +836,35 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                     </div>
                   )}
 
-                  {/* Producers list */}
-                  {producers.length === 0 ? (
-                    <p className="text-sm text-gray-400 text-center py-4">No producers found in the system.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {producers.map((p) => (
-                        <button
-                          key={p._id}
-                          onClick={() => setForm((f) => ({
-                            ...f,
-                            producerId:    p._id,
-                            producerName:  `${p.firstName} ${p.lastName}`,
-                            producerEmail: p.email,
-                          }))}
-                          className={`w-full flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
-                            form.producerId === p._id
-                              ? 'border-indigo-500 bg-indigo-50'
-                              : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'
-                          }`}
-                        >
-                          <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                            {p.firstName?.[0]}{p.lastName?.[0]}
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-semibold text-gray-900">{p.firstName} {p.lastName}</p>
-                            <p className="text-xs text-gray-500">{p.email}</p>
-                          </div>
-                          {form.producerId === p._id && (
-                            <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="space-y-2">
+                    {producers.map((p) => (
+                      <button key={p._id}
+                        onClick={() => setForm((f) => ({
+                          ...f,
+                          producerId:    p._id,
+                          producerName:  `${p.firstName} ${p.lastName}`,
+                          producerEmail: p.email,
+                        }))}
+                        className={`w-full flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                          form.producerId === p._id
+                            ? 'border-indigo-500 bg-indigo-50'
+                            : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                          {p.firstName?.[0]}{p.lastName?.[0]}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-semibold text-gray-900">{p.firstName} {p.lastName}</p>
+                          <p className="text-xs text-gray-500">{p.email}</p>
+                        </div>
+                        {form.producerId === p._id && (
+                          <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
 
-                  {/* Current selection summary */}
                   {form.producerId && (
                     <div className="mt-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -787,13 +877,14 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
               )}
 
               {/* ── STEP: Review & Submit ── */}
-              {stepName === 'Review & Submit' && (
+              {currentStepName === 'Review & Submit' && (
                 <div className="space-y-5">
                   <SectionHeader
                     icon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
                     title="Review & Submit"
                     subtitle="Please confirm the details before submitting"
                   />
+
                   <ReviewCard title="Saved to Database" color="indigo">
                     {form.producerName && <ReviewRow label="Producer" value={form.producerName} />}
                     {!form.producerName && loggedInUser && (
@@ -808,7 +899,17 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                     {form.notes && <ReviewRow label="Notes" value={form.notes} />}
                   </ReviewCard>
 
-                  {Object.keys(questionnaire).filter((k) => questionnaire[k]).length > 0 && (
+                  {whoFills === 'client' && (
+                    <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex items-start gap-3">
+                      <Link2 className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-indigo-800">Intake link will be sent to client</p>
+                        <p className="text-xs text-indigo-600 mt-0.5">{form.email} · Link expires in 48 hours</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {whoFills === 'producer' && Object.keys(questionnaire).filter((k) => questionnaire[k]).length > 0 && (
                     <ReviewCard title={`Email Only — Questionnaire (${sendEmail ? `Will be sent to ${selectedRecipients.size} recipient(s)` : 'Email disabled'})`} color="amber">
                       {sendEmail && selectedRecipients.size > 0 && (
                         <div className="px-4 py-3 bg-amber-50/50">
@@ -845,7 +946,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
             ) : <div />}
             <div className="flex items-center gap-3">
               <button onClick={resetAndClose} className="btn-secondary">Cancel</button>
-              {step < STEPS.length - 1 ? (
+              {step < CURRENT_STEPS.length - 1 ? (
                 <button onClick={handleNext} disabled={!canNext()}
                   className="btn-primary flex items-center gap-2 disabled:opacity-50">
                   Continue <ChevronRight className="w-4 h-4" />
@@ -854,7 +955,9 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                 <button onClick={handleSubmit} disabled={submitting}
                   className="btn-primary flex items-center gap-2 disabled:opacity-60">
                   <Send className="w-4 h-4" />
-                  {submitting ? 'Submitting…' : 'Submit Lead'}
+                  {submitting
+                    ? 'Submitting…'
+                    : whoFills === 'client' ? 'Send Link to Client' : 'Submit Lead'}
                 </button>
               )}
             </div>
@@ -873,6 +976,15 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
 }
 
 /* ─── Sub-components ───────────────────────────────────────── */
+function typeEmoji(type) {
+  const map = {
+    'Auto Insurance': '🚗', 'Home Insurance': '🏠', 'Commercial Insurance': '🏢',
+    'Life Insurance': '💛', 'Travel Insurance': '✈️', 'Vacant Land': '🌿',
+    'Snow Removal': '❄️', 'Trades & Contractors': '🔧',
+  };
+  return map[type] || '📋';
+}
+
 function SectionHeader({ icon, title, subtitle, tag, tagColor }) {
   const tagColors = { indigo: 'bg-indigo-100 text-indigo-700', amber: 'bg-amber-100 text-amber-700', green: 'bg-emerald-100 text-emerald-700' };
   return (
@@ -946,33 +1058,41 @@ function ReviewRow({ label, value }) {
   );
 }
 
-function SuccessView({ onClose, sentTo = [] }) {
+function SuccessView({ onClose, sentTo = [], mode, clientName }) {
+  const isClientMode = mode === 'client';
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center gap-4">
       <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
         <CheckCircle2 className="w-9 h-9 text-emerald-600" />
       </div>
-      <h3 className="text-xl font-bold text-gray-900">Lead Submitted!</h3>
-      <p className="text-sm text-gray-500 max-w-xs">Client details saved to the CRM database.</p>
-      {sentTo.length > 0 && (
+      <h3 className="text-xl font-bold text-gray-900">
+        {isClientMode ? 'Link Sent!' : 'Lead Submitted!'}
+      </h3>
+      <p className="text-sm text-gray-500 max-w-xs">
+        {isClientMode
+          ? `A unique intake form link has been sent to ${sentTo[0] || 'the client'}. It expires in 48 hours.`
+          : 'Client details saved to the CRM database.'}
+      </p>
+      {!isClientMode && sentTo.length > 0 && (
         <div className="w-full max-w-xs bg-indigo-50 rounded-xl border border-indigo-100 p-4 text-left">
           <p className="text-xs font-bold text-indigo-700 uppercase tracking-wide mb-2">Questionnaire emailed to:</p>
           {sentTo.map((e) => (
             <div key={e} className="flex items-center gap-2 py-1">
-              <div className="w-5 h-5 rounded-full bg-indigo-600 flex items-center justify-center shrink-0">
-                <Mail className="w-3 h-3 text-white" />
-              </div>
-              <span className="text-xs text-indigo-800 font-medium break-all">{e}</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span className="text-xs text-indigo-800 truncate">{e}</span>
             </div>
           ))}
         </div>
       )}
-      <button onClick={onClose} className="btn-primary mt-2 px-8">Done</button>
+      {isClientMode && (
+        <div className="w-full max-w-xs bg-amber-50 rounded-xl border border-amber-200 p-4 text-left">
+          <p className="text-xs font-bold text-amber-700 uppercase tracking-wide mb-1">What happens next</p>
+          <p className="text-xs text-amber-700 leading-relaxed">
+            {clientName} will receive an email with the link to fill the insurance questionnaire. Once submitted, you'll receive their responses.
+          </p>
+        </div>
+      )}
+      <button onClick={onClose} className="btn-primary mt-2">Done</button>
     </div>
   );
-}
-
-function typeEmoji(type) {
-  const map = { 'Auto Insurance': '🚗', 'Home Insurance': '🏠', 'Commercial Insurance': '🏢', 'Life Insurance': '❤️', 'Travel Insurance': '✈️' };
-  return map[type] || '📋';
 }

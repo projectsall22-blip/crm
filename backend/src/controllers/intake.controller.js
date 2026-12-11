@@ -310,6 +310,18 @@ export const submitIntakeForm = asyncHandler(async (req, res) => {
     }).catch((err) => console.warn('[intake] Email failed:', err.message));
   }
 
+  // ── Thank-you email to client ──────────────────────────────
+  if (lead.email) {
+    const producerName = record.producerId
+      ? `${record.producerId.firstName} ${record.producerId.lastName}`
+      : 'your producer';
+    await sendRawEmail({
+      to:      lead.email,
+      subject: `Thank You — Your Insurance Application Has Been Received`,
+      html: buildClientThankYouHtml({ clientName: lead.clientName, producerName }),
+    }).catch((err) => console.warn('[intake] Thank-you email failed:', err.message));
+  }
+
   res.json({
     message: 'Thank you! Your application has been submitted successfully. Your producer will be in touch shortly.',
   });
@@ -359,6 +371,18 @@ export const selfSubmitIntake = asyncHandler(async (req, res) => {
     html,
   });
 
+  // ── Thank-you email to client ──────────────────────────────
+  if (lead.email) {
+    await sendRawEmail({
+      to:      lead.email,
+      subject: `Thank You — Your Insurance Application Has Been Received`,
+      html: buildClientThankYouHtml({
+        clientName:   lead.clientName,
+        producerName: `${producer.firstName} ${producer.lastName}`,
+      }),
+    }).catch((err) => console.warn('[intake] Self-submit thank-you failed:', err.message));
+  }
+
   // Log activity
   lead.activities.push({
     type:      'updated',
@@ -392,3 +416,34 @@ export const getIntakeStatus = asyncHandler(async (req, res) => {
 });
 
 const isDev = process.env.NODE_ENV !== 'production';
+
+/* ── Client thank-you email HTML (intake) ─────────────────── */
+function buildClientThankYouHtml({ clientName, producerName }) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#F4F5FB;font-family:Inter,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5FB;padding:32px 16px;">
+  <tr><td align="center">
+  <table width="100%" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;box-shadow:0 4px 24px rgba(30,27,75,.10);" cellpadding="0" cellspacing="0">
+    <tr><td style="background:linear-gradient(135deg,#1E1B4B,#4F46E5);padding:28px 32px;text-align:center;">
+      <p style="margin:0 0 4px;color:#A5B4FC;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;">Oracle RMS · London North</p>
+      <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">Application Received</h1>
+      <p style="margin:8px 0 0;color:#C7D2FE;font-size:13px;">Thank you for choosing Oracle RMS</p>
+    </td></tr>
+    <tr><td style="padding:28px 32px;text-align:center;">
+      <p style="color:#374151;font-size:15px;margin:0 0 12px;">Hello <strong>${String(clientName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</strong>,</p>
+      <p style="color:#6B7280;font-size:14px;line-height:1.75;margin:0 0 20px;">
+        Thank you for your time. We will bind your policy soon.
+      </p>
+      <p style="color:#6B7280;font-size:13px;line-height:1.6;margin:0 0 20px;">
+        Your producer <strong>${String(producerName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</strong> at Oracle RMS London North
+        will review your application and be in touch with you shortly.
+      </p>
+    </td></tr>
+    <tr><td style="padding:14px 32px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;">
+      <p style="margin:0;font-size:11px;color:#9CA3AF;">Oracle RMS London North · Private · Authorised use only</p>
+    </td></tr>
+  </table>
+  </td></tr>
+</table>
+</body></html>`;
+}

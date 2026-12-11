@@ -1,11 +1,14 @@
 import { body } from 'express-validator';
+import crypto from 'crypto';
 import Lead from '../models/Lead.js';
 import User from '../models/User.js';
+import IntakeToken from '../models/IntakeToken.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { badRequest } from '../utils/errors.js';
 import validate from '../middleware/validate.js';
 import { ids } from '../utils/idGenerator.js';
 import { sendRawEmail } from '../services/emailService.js';
+import { config } from '../config/env.js';
 
 /* ─────────────────────────────────────────────────────────────
    POLICY QUESTIONNAIRE DEFINITIONS
@@ -457,6 +460,7 @@ export const submitPublicLead = asyncHandler(async (req, res) => {
   // ── Section 1: Save lead to DB ──────────────────────────────
   const lead = await Lead.create({
     leadId: await ids.lead(),
+    clientName: clientName.trim(),
     email: email?.trim() || '',
     phone: phone?.trim() || '',
     insuranceType,
@@ -609,6 +613,19 @@ export const submitPublicLead = asyncHandler(async (req, res) => {
     }
   }
 
+  // ── Thank-you email to client (always, if email provided) ──
+  if (email?.trim()) {
+    try {
+      await sendRawEmail({
+        to: email.trim(),
+        subject: `Thank You — Your Insurance Application Has Been Received`,
+        html: buildThankYouHtml({ clientName, producerName: `${producer.firstName} ${producer.lastName}` }),
+      });
+    } catch (err) {
+      console.warn('[publicLead] Thank-you email failed:', err.message);
+    }
+  }
+
   res.status(201).json({
     message: 'Lead submitted successfully.',
     leadId: lead.leadId,
@@ -626,3 +643,163 @@ function escHtml(str = '') {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+/* ── Thank-you email HTML ──────────────────────────────────── */
+function buildThankYouHtml({ clientName, producerName }) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#F4F5FB;font-family:Inter,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5FB;padding:32px 16px;">
+  <tr><td align="center">
+  <table width="100%" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;box-shadow:0 4px 24px rgba(30,27,75,.10);" cellpadding="0" cellspacing="0">
+    <tr><td style="background:linear-gradient(135deg,#1E1B4B,#4F46E5);padding:28px 32px;text-align:center;">
+      <p style="margin:0 0 4px;color:#A5B4FC;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;">Oracle RMS · London North</p>
+      <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">Application Received</h1>
+      <p style="margin:8px 0 0;color:#C7D2FE;font-size:13px;">Thank you for choosing Oracle RMS</p>
+    </td></tr>
+    <tr><td style="padding:28px 32px;text-align:center;">
+      <div style="width:64px;height:64px;background:#D1FAE5;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+        <span style="font-size:28px;">✓</span>
+      </div>
+      <p style="color:#374151;font-size:15px;margin:0 0 12px;">Hello <strong>${escHtml(clientName)}</strong>,</p>
+      <p style="color:#6B7280;font-size:14px;line-height:1.75;margin:0 0 20px;">
+        Thank you for your time. We will bind your policy soon.
+      </p>
+      <p style="color:#6B7280;font-size:13px;line-height:1.6;margin:0 0 20px;">
+        Your producer <strong>${escHtml(producerName)}</strong> at Oracle RMS London North
+        will review your application and be in touch with you shortly.
+      </p>
+    </td></tr>
+    <tr><td style="padding:14px 32px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;">
+      <p style="margin:0;font-size:11px;color:#9CA3AF;">Oracle RMS London North · Private · Authorised use only</p>
+    </td></tr>
+  </table>
+  </td></tr>
+</table>
+</body></html>`;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   POST /api/v1/public/lead/send-intake-link
+   Public form "Send to Client" path:
+   1. Save lead to DB
+   2. Generate intake token
+   3. Send intake link email to client
+══════════════════════════════════════════════════════════════ */
+export const sendPublicIntakeLink = asyncHandler(async (req, res) => {
+  const {
+    producerId,
+    clientName,
+    email,
+    phone,
+    street,
+    city,
+    province,
+    postalCode,
+    insuranceType,
+    subType,
+    leadSource,
+    notes,
+  } = req.body;
+
+  if (!clientName)    throw badRequest('Client name is required');
+  if (!producerId)    throw badRequest('Please select a producer');
+  if (!insuranceType) throw badRequest('Insurance type is required');
+  if (!email?.trim()) throw badRequest('Client email is required to send the intake link');
+
+  const producer = await User.findById(producerId).select('firstName lastName email');
+  if (!producer) throw badRequest('Selected producer not found');
+
+  // Save lead to DB
+  const lead = await Lead.create({
+    leadId:           await ids.lead(),
+    clientName:       clientName.trim(),
+    email:            email.trim(),
+    phone:            phone?.trim() || '',
+    street:           street || '',
+    city:             city || '',
+    province:         province || '',
+    postalCode:       postalCode || '',
+    insuranceType,
+    leadSource:       leadSource || 'Website',
+    expectedPremium:  0,
+    currency:         'CAD',
+    priority:         'Medium',
+    leadStatus:       'New',
+    assignedProducer: producerId,
+    createdBy:        producerId,
+    ownerProducerId:  producerId,
+    notes:            notes || '',
+    activities: [{
+      type:      'created',
+      note:      `Public lead — intake link sent to client for ${insuranceType}${subType ? ` / ${subType}` : ''}`,
+      createdBy: producerId,
+      createdAt: new Date(),
+    }],
+  });
+
+  // Invalidate any old unused tokens for this lead
+  await IntakeToken.updateMany(
+    { leadId: lead._id, used: false },
+    { used: true, usedAt: new Date() }
+  );
+
+  // Generate new token
+  const token     = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
+
+  await IntakeToken.create({
+    token,
+    leadId:     lead._id,
+    producerId: producerId,
+    expiresAt,
+  });
+
+  const intakeUrl = `${config.clientUrl}/intake/${token}`;
+
+  // Send intake link email to client
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#F4F5FB;font-family:Inter,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5FB;padding:32px 16px;">
+  <tr><td align="center">
+  <table width="100%" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5E7EB;box-shadow:0 4px 24px rgba(30,27,75,.10);" cellpadding="0" cellspacing="0">
+    <tr><td style="background:linear-gradient(135deg,#1E1B4B,#4F46E5);padding:28px 32px;text-align:center;">
+      <p style="margin:0 0 4px;color:#A5B4FC;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;">Oracle RMS · London North</p>
+      <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">Insurance Application Form</h1>
+      <p style="margin:8px 0 0;color:#C7D2FE;font-size:13px;">Please complete your insurance questionnaire</p>
+    </td></tr>
+    <tr><td style="padding:28px 32px;text-align:center;">
+      <p style="color:#374151;font-size:15px;margin:0 0 8px;">Hello <strong>${escHtml(clientName)}</strong>,</p>
+      <p style="color:#6B7280;font-size:13px;line-height:1.7;margin:0 0 24px;">
+        Your producer <strong>${escHtml(producer.firstName)} ${escHtml(producer.lastName)}</strong>
+        at Oracle RMS London North has sent you an insurance questionnaire for
+        <strong>${escHtml(insuranceType)}${subType ? ` — ${escHtml(subType)}` : ''}</strong>.
+        <br>Please fill it out at your earliest convenience.
+      </p>
+      <a href="${intakeUrl}" style="display:inline-block;background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#fff;text-decoration:none;padding:14px 32px;border-radius:12px;font-size:15px;font-weight:700;letter-spacing:.02em;">
+        Start Application →
+      </a>
+      <p style="color:#9CA3AF;font-size:12px;margin:20px 0 0;">
+        This link expires in <strong>48 hours</strong> and can only be used once.<br>
+        If you did not expect this email, please ignore it.
+      </p>
+    </td></tr>
+    <tr><td style="padding:14px 32px;background:#F9FAFB;border-top:1px solid #E5E7EB;text-align:center;">
+      <p style="margin:0;font-size:11px;color:#9CA3AF;">Oracle RMS London North · Private · Authorised use only</p>
+    </td></tr>
+  </table>
+  </td></tr>
+</table>
+</body></html>`;
+
+  await sendRawEmail({
+    to:      email.trim(),
+    subject: `Insurance Application — ${insuranceType} · Action Required`,
+    html,
+  });
+
+  res.status(201).json({
+    message:   `Intake form link sent to ${email.trim()}`,
+    leadId:    lead.leadId,
+    expiresAt,
+  });
+});
