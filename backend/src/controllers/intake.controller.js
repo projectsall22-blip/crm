@@ -294,7 +294,7 @@ export const submitIntakeForm = asyncHandler(async (req, res) => {
 
   const toList = [...toAddresses];
 
-  if (toList.length > 0 && Object.keys(questionnaire).length > 0) {
+  if (toList.length > 0) {
     const html = buildIntakeEmailHtml({
       lead,
       producer:    record.producerId,
@@ -303,23 +303,35 @@ export const submitIntakeForm = asyncHandler(async (req, res) => {
       filledBy:    'client',
     });
 
-    await sendRawEmail({
-      to:      toList,
-      subject: `Client Application — ${lead.clientName} (${lead.insuranceType}) · ${lead.leadId}`,
-      html,
-    }).catch((err) => console.warn('[intake] Email failed:', err.message));
+    try {
+      await sendRawEmail({
+        to:      toList,
+        subject: `Client Application — ${lead.clientName} (${lead.insuranceType}) · ${lead.leadId}`,
+        html,
+      });
+    } catch (err) {
+      console.error('[intake] Questionnaire email FAILED:', err.message);
+    }
   }
 
   // ── Thank-you email to client ──────────────────────────────
-  if (lead.email) {
+  // Use updated email (client may have corrected it in step 0)
+  const clientEmail = clientDetails.email?.trim() || lead.email;
+  if (clientEmail) {
     const producerName = record.producerId
       ? `${record.producerId.firstName} ${record.producerId.lastName}`
       : 'your producer';
-    await sendRawEmail({
-      to:      lead.email,
-      subject: `Thank You — Your Insurance Application Has Been Received`,
-      html: buildClientThankYouHtml({ clientName: lead.clientName, producerName }),
-    }).catch((err) => console.warn('[intake] Thank-you email failed:', err.message));
+    try {
+      await sendRawEmail({
+        to:      clientEmail,
+        subject: `Thank You — Your Insurance Application Has Been Received`,
+        html: buildClientThankYouHtml({ clientName: lead.clientName, producerName }),
+      });
+    } catch (err) {
+      console.error('[intake] Thank-you email to client FAILED:', err.message);
+    }
+  } else {
+    console.warn('[intake] Skipping thank-you email — no client email on lead', lead.leadId);
   }
 
   res.json({
