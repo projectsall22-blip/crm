@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trophy, ThumbsDown, Eye, RefreshCw } from 'lucide-react';
 import api from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { StatusBadge, Spinner } from '../components/ui.jsx';
 import WonLostModal from '../components/WonLostModal.jsx';
 
@@ -18,6 +19,7 @@ const COLUMN_BG = {
 
 export default function LeadKanban() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [pipeline, setPipeline]       = useState([]);
   const [loading, setLoading]         = useState(true);
   const [wonLostModal, setWonLostModal] = useState({ open: false, type: 'won', lead: null });
@@ -69,7 +71,9 @@ export default function LeadKanban() {
         <div className="flex gap-2">
           <button onClick={fetchKanban} className="btn-outline"><RefreshCw className="w-4 h-4" /> Refresh</button>
           <button onClick={() => navigate('/leads')} className="btn-outline">List View</button>
-          <button onClick={() => navigate('/leads')} className="btn-primary">+ New Lead</button>
+          {user.role !== 'manager' && (
+            <button onClick={() => navigate('/leads')} className="btn-primary">+ New Lead</button>
+          )}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
 import { protect } from '../middleware/auth.js';
+import { authorize } from '../middleware/rbac.js';
 import validate from '../middleware/validate.js';
 import {
   createLeadValidation,
@@ -32,7 +33,7 @@ router.get('/kanban', getKanban);
 
 // CRUD
 router.get('/', listLeads);
-router.post('/', createLeadValidation, validate, createLead);
+router.post('/', authorize('admin', 'producer'), createLeadValidation, validate, createLead);
 router.get('/:id', getLead);
 router.put('/:id', updateLeadValidation, validate, updateLead);
 router.delete('/:id', deleteLead);

@@ -453,7 +453,7 @@ export default function Dashboard() {
           </div>
           <div className="p-2 space-y-0.5">
             <QuickAction label="New Client"        desc="Add a client record"       icon={Users}       iconBg="bg-blue-50"    iconColor="text-blue-600"   onClick={() => navigate('/clients')} />
-            <QuickAction label="New Lead"           desc="Create and assign a lead"  icon={Target}      iconBg="bg-purple-50"  iconColor="text-purple-600" onClick={() => navigate('/leads')} />
+            {!isManager && <QuickAction label="New Lead"           desc="Create and assign a lead"  icon={Target}      iconBg="bg-purple-50"  iconColor="text-purple-600" onClick={() => navigate('/leads')} />}
             {isManager && <QuickAction label="Register Policy" desc="Issue from a lead"       icon={FileText}    iconBg="bg-indigo-50"  iconColor="text-indigo-600" onClick={() => navigate('/policies/register')} />}
             <QuickAction label="Renewals"           desc="Upcoming expirations"      icon={RefreshCw}   iconBg="bg-teal-50"    iconColor="text-teal-600"   onClick={() => navigate('/renewals')} />
             <QuickAction label="My Tasks"           desc="View open tasks"           icon={CheckSquare} iconBg="bg-rose-50"    iconColor="text-rose-600"   onClick={() => navigate('/tasks')} />

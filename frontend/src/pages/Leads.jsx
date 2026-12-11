@@ -175,7 +175,9 @@ export default function Leads() {
         <h1 className="text-xl font-bold text-slate-800">Leads</h1>
         <div className="flex gap-2">
           <button onClick={() => navigate('/leads/kanban')} className="btn-outline"><Columns className="w-4 h-4" /> Pipeline</button>
-          <button onClick={() => setShowQuickLead(true)} className="btn-primary"><Plus className="w-4 h-4" /> New Lead</button>
+          {user.role !== 'manager' && (
+            <button onClick={() => setShowQuickLead(true)} className="btn-primary"><Plus className="w-4 h-4" /> New Lead</button>
+          )}
         </div>
       </div>
 
@@ -195,7 +197,7 @@ export default function Leads() {
           <TableSkeleton rows={8} cols={8} />
         ) : leads.length === 0 ? (
           <EmptyState icon={Target} title="No leads found" message="Start by creating a new lead."
-            action={<button onClick={() => setShowQuickLead(true)} className="btn-primary">New Lead</button>} />
+            action={user.role !== 'manager' ? <button onClick={() => setShowQuickLead(true)} className="btn-primary">New Lead</button> : null} />
         ) : (
           <div className="overflow-x-auto">
             <table className="table-base">

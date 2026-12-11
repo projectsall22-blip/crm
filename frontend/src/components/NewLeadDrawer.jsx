@@ -33,6 +33,7 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
   const skipProducer = !!loggedInUser;
 
   // Admin gets an extra "Assign Producer" step before Review
+  // Manager: should not be creating leads — show nothing (parent guards this)
   const STEPS = !loggedInUser ? ALL_STEPS : isAdmin ? ADMIN_STEPS : SKIP_STEPS;
 
   const [step, setStep]           = useState(0);
