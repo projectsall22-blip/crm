@@ -283,8 +283,19 @@ export const submitIntakeForm = asyncHandler(async (req, res) => {
   // ── Build recipients ──────────────────────────────────────────
   const toAddresses = new Set();
 
-  // 1. Assigned producer always gets it
-  if (record.producerId?.email) toAddresses.add(record.producerId.email);
+  // 1. Assigned producer from populated record
+  console.log('[intake] producerId populated:', JSON.stringify(record.producerId));
+  if (record.producerId?.email) {
+    toAddresses.add(record.producerId.email);
+  } else {
+    // Fallback: load producer email from lead's assignedProducer
+    console.warn('[intake] producerId.email missing — trying lead.assignedProducer');
+    if (lead.assignedProducer) {
+      const producerFallback = await (await import('../models/User.js')).default
+        .findById(lead.assignedProducer).select('email').lean();
+      if (producerFallback?.email) toAddresses.add(producerFallback.email);
+    }
+  }
 
   // 2. Dedicated intake inbox from env (INTAKE_INBOX_EMAIL)
   const intakeInbox = process.env.INTAKE_INBOX_EMAIL || '';
@@ -293,6 +304,7 @@ export const submitIntakeForm = asyncHandler(async (req, res) => {
   }
 
   const toList = [...toAddresses];
+  console.log('[intake] Questionnaire email recipients:', toList);
 
   if (toList.length > 0) {
     const html = buildIntakeEmailHtml({
