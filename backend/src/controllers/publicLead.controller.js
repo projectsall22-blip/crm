@@ -138,13 +138,6 @@ export const POLICY_TYPES = {
     ],
   },
 
-      { section: 'Coverage', key: 'liability', label: 'Commercial General Liability Limit', type: 'select', options: ['$1,000,000', '$2,000,000', '$3,000,000', '$5,000,000'] },
-      { section: 'Coverage', key: 'propertyBuilding', label: 'Property — Building ($)', type: 'number' },
-      { section: 'Coverage', key: 'propertyEquipment', label: 'Property — Equipment ($)', type: 'number' },
-      { section: 'Coverage', key: 'propertyStock', label: 'Property — Stock ($)', type: 'number' },
-    ],
-  },
-
   'Vacant Land': {
     subtypes: ['Quote Only', 'Please Bind'],
     questions: [
@@ -362,6 +355,8 @@ export const POLICY_TYPES = {
       { section: "Contractor's Equipment & Tools", key: 'equipmentSchedule',        label: 'Equipment Schedule (Item description, Year, Make, Model, Serial #, Limit — list each)', type: 'textarea' },
     ],
   },
+
+  'Life Insurance': {
     subtypes: ['Term Life', 'Whole Life', 'Universal Life', 'Critical Illness', 'Disability'],
     questions: [
       { section: 'Personal', key: 'dob', label: 'Date of Birth', type: 'date' },
