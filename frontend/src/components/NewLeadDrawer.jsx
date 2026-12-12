@@ -211,17 +211,20 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
         if (hasLogin) {
           // Logged-in: create lead first then send intake link
           const leadRes = await api.post('/leads', {
-            clientName:      payload.clientName,
-            email:           payload.email,
-            phone:           payload.phone,
-            insuranceType:   payload.insuranceType,
-            leadSource:      payload.leadSource,
-            notes:           payload.notes,
+            clientName:       payload.clientName,
+            email:            payload.email,
+            phone:            payload.phone,
+            insuranceType:    payload.insuranceType,
+            leadSource:       payload.leadSource,
+            notes:            payload.notes,
             assignedProducer: form.producerId || undefined,
           });
           const leadId = leadRes.data.lead?._id;
           if (leadId) {
-            await api.post(`/leads/${leadId}/intake/send`);
+            // Pass email in body so sendIntakeLink can use it even if lead.email wasn't saved
+            await api.post(`/leads/${leadId}/intake/send`, { email: payload.email });
+          } else {
+            throw new Error('Lead was not created properly. Please try again.');
           }
           res = { data: { emailsSentTo: [form.email] } };
         } else {

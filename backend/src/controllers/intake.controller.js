@@ -105,7 +105,16 @@ export const sendIntakeLink = asyncHandler(async (req, res) => {
     .populate('ownerProducerId',  'firstName lastName');
 
   if (!lead) throw notFoundErr('Lead not found');
-  if (!lead.email) throw badRequest('This lead has no email address. Add client email first.');
+
+  // Email can come from lead record or from request body override
+  const clientEmail = (req.body?.email?.trim()) || lead.email;
+  if (!clientEmail) throw badRequest('This lead has no email address. Add client email first.');
+
+  // If email was passed in body and differs, save it to lead
+  if (req.body?.email?.trim() && req.body.email.trim() !== lead.email) {
+    lead.email = req.body.email.trim();
+    await lead.save();
+  }
 
   // Invalidate any existing unused token for this lead
   await IntakeToken.updateMany(
@@ -169,15 +178,15 @@ export const sendIntakeLink = asyncHandler(async (req, res) => {
 </body></html>`;
 
   await sendRawEmail({
-    to: lead.email,
+    to: clientEmail,
     subject: `Insurance Application — ${lead.insuranceType || 'Oracle RMS'} · Action Required`,
     html,
   });
 
   res.json({
-    message: `Intake form sent to ${lead.email}`,
+    message: `Intake form sent to ${clientEmail}`,
     expiresAt,
-    intakeUrl: isDev ? intakeUrl : undefined, // only expose in dev
+    intakeUrl: isDev ? intakeUrl : undefined,
   });
 });
 
