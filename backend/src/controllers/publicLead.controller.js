@@ -795,6 +795,11 @@ export const sendPublicIntakeLink = asyncHandler(async (req, res) => {
     to:      email.trim(),
     subject: `Insurance Application — ${insuranceType} · Action Required`,
     html,
+  }).then(() => {
+    console.log(`[intake-link] Email sent successfully to ${email.trim()}`);
+  }).catch((err) => {
+    console.error(`[intake-link] FAILED to send email to ${email.trim()}:`, err.message);
+    throw err; // re-throw so frontend gets an error instead of false success
   });
 
   res.status(201).json({

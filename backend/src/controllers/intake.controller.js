@@ -181,6 +181,11 @@ export const sendIntakeLink = asyncHandler(async (req, res) => {
     to: clientEmail,
     subject: `Insurance Application — ${lead.insuranceType || 'Oracle RMS'} · Action Required`,
     html,
+  }).then(() => {
+    console.log(`[intake] Intake link email sent to ${clientEmail}`);
+  }).catch((err) => {
+    console.error(`[intake] FAILED to send intake link to ${clientEmail}:`, err.message);
+    throw err; // re-throw so frontend shows real error
   });
 
   res.json({

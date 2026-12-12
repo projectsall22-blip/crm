@@ -117,6 +117,10 @@ export function getFromAddress() {
   return `"${config.smtp.fromName}" <${config.smtp.fromAddress}>`;
 }
 
+// Log which provider is active on startup
+const activeProvider = config.brevo.apiKey ? 'Brevo' : config.resend.apiKey ? 'Resend' : `SMTP (${config.smtp.host}:${config.smtp.port})`;
+console.log(`[email] Active provider: ${activeProvider}`);
+
 export function htmlToText(html = '') {
   return html
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
