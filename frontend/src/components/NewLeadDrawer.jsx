@@ -478,44 +478,72 @@ export default function NewLeadDrawer({ open, onClose, loggedInUser }) {
                     tagColor="indigo"
                   />
                   {/* Subtype selector — shown here if available */}
-                  <div className="grid grid-cols-1 gap-3">
-                    {policyTypes.map((pt) => (
-                      <button key={pt.type} onClick={() => setInsuranceType(pt.type)}
-                        className={`w-full flex items-center justify-between p-4 rounded-xl border-2 text-left transition-all
-                          ${insuranceType === pt.type
-                            ? 'border-indigo-500 bg-indigo-50'
-                            : 'border-gray-200 bg-white hover:border-indigo-200'}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg
-                            ${insuranceType === pt.type ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                            {typeEmoji(pt.type)}
-                          </div>
-                          <div>
-                            <p className="font-semibold text-gray-900">{pt.type}</p>
-                            <p className="text-xs text-gray-500">{pt.subtypes?.join(' · ')}</p>
-                          </div>
-                        </div>
-                        {insuranceType === pt.type && <CheckCircle2 className="w-5 h-5 text-indigo-600 shrink-0" />}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Subtype — show immediately after type is selected */}
-                  {insuranceType && selectedPolicy?.subtypes?.length > 0 && (
-                    <div>
-                      <label className="label">Select Policy Subtype</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {selectedPolicy.subtypes.map((st) => (
-                          <button key={st} onClick={() => setSubType(st)}
-                            className={`p-3 rounded-lg border-2 text-sm font-medium text-left transition-all
-                              ${subType === st ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 hover:border-indigo-200 text-gray-700'}`}>
-                            {st}
+                  <div className="grid grid-cols-1 gap-2">
+                    {policyTypes.map((pt) => {
+                      const isExpanded = insuranceType === pt.type;
+                      return (
+                        <div key={pt.type}
+                          className={`rounded-xl border-2 overflow-hidden transition-all
+                            ${isExpanded ? 'border-indigo-500' : 'border-gray-200'}`}>
+                          {/* Type header — click to expand */}
+                          <button
+                            onClick={() => {
+                              if (insuranceType === pt.type) {
+                                setInsuranceType('');
+                                setSubType('');
+                              } else {
+                                setInsuranceType(pt.type);
+                                setSubType('');
+                              }
+                            }}
+                            className={`w-full flex items-center justify-between p-4 text-left transition-all
+                              ${isExpanded ? 'bg-indigo-50' : 'bg-white hover:bg-gray-50'}`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0
+                                ${isExpanded ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                                {typeEmoji(pt.type)}
+                              </div>
+                              <div>
+                                <p className={`font-semibold ${isExpanded ? 'text-indigo-700' : 'text-gray-900'}`}>
+                                  {pt.type}
+                                </p>
+                                {!isExpanded && (
+                                  <p className="text-xs text-gray-400">{pt.subtypes?.join(' · ')}</p>
+                                )}
+                                {isExpanded && subType && (
+                                  <p className="text-xs text-indigo-500 font-medium">Subtype: {subType}</p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {isExpanded && subType && <CheckCircle2 className="w-5 h-5 text-indigo-600" />}
+                              <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                            </div>
                           </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+
+                          {/* Subtypes — show when expanded */}
+                          {isExpanded && pt.subtypes?.length > 0 && (
+                            <div className="px-4 pb-4 pt-1 bg-indigo-50 border-t border-indigo-100">
+                              <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wide mb-2">Select Subtype</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                {pt.subtypes.map((st) => (
+                                  <button key={st}
+                                    onClick={() => setSubType(st)}
+                                    className={`p-2.5 rounded-lg border-2 text-sm font-medium text-left transition-all
+                                      ${subType === st
+                                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                                        : 'border-indigo-200 bg-white text-gray-700 hover:border-indigo-400 hover:bg-indigo-50'}`}>
+                                    {st}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
